@@ -121,3 +121,25 @@ def test_a_floor_player_with_a_saved_role_and_real_fanGraphs_volume_is_an_arriva
         "pt_role_source": ["override", "override", "override", "default"],
         "pt_fg_volume": [146.0, 20.0, 146.0, 146.0]})
     assert list(M.arriving(p)) == [True, False, False, False]
+
+
+def test_a_thin_clubs_bench_is_capped_but_a_roster_missing_players_still_closes():
+    # 3 proven regulars (1,920 raw) + a 14-man bench of 3,350 raw: 86% coverage,
+    # a THIN club: the bench is capped at 1.25x instead of scaled to the budget
+    raw = np.array([640.0] * 3 + [3350.0 / 14] * 14)
+    prot = np.array([True] * 3 + [False] * 14)
+    out = M._close_hitters(raw, prot, BUDGET, M.PT_MAX_PA, prot)
+    assert out[3:].sum() == pytest.approx(M.MAX_UPSCALE * 3350.0, rel=1e-6)
+    assert out.sum() < BUDGET                      # replacement level is not ours
+    # the same bench with far less behind it is not a roster: it closes exactly
+    few = np.array([640.0] * 3 + [100.0] * 14)
+    out2 = M._close_hitters(few, prot, BUDGET, M.PT_MAX_PA, prot)
+    assert out2.sum() == pytest.approx(BUDGET)
+
+
+def test_games_follow_the_players_own_rate_and_volume():
+    f = lambda pa, own: pa / (M.GAMES_RATE_BASE + M.GAMES_RATE_OWN * own
+                              + M.GAMES_RATE_VOLUME * pa / 600.0)
+    assert f(660, 4.51) < 660 / 4.22 - 5           # Crow-Armstrong: ~150, not 156
+    assert f(660, 4.51) < f(660, 3.9)              # more PA a game, fewer games
+    assert f(150, 3.0) > 150 / 4.22 - 1            # a part-timer is no longer short-changed

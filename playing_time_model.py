@@ -1367,7 +1367,19 @@ PROTECT_MIN_GAMES = 145.0      # weighted mean games over his recent seasons
 PROTECT_MIN_ANCHOR = 450.0     # an everyday-sized role
 PROTECT_MIN_RATE = 3.9         # PA per game played: he is in the lineup, not a pinch bat
 PROTECT_CAP = 660.0            # the most a median projection gives anyone
-MAX_UPSCALE = float("inf")    # a thin club's shortfall goes to its unprotected bench, uncapped (it must still close)
+# How far a THIN club's unprotected bench may be scaled up to fill its budget.
+# Uncapped, the Angels', Nationals' and Giants' bench players landed 100-160 PA
+# over FanGraphs (Lowe +163, Guzman +158, Peraza +138, Chaparro +83): the surplus
+# was being handed to whoever was on the roster. Capped at 1.25 the club is left
+# short of its budget by the part nobody on the roster should play — replacement
+# level — and the bench misses against FanGraphs fall (Nationals 58 -> 46, Giants
+# 62 -> 46). The price is league plate appearances (-1.6% at 1.25; -3.0% at 1.15,
+# -4.7% at 1.05) and 12 clubs short of 6,156. Only applied to a club that covers
+# THIN_CLUB_COVERAGE of its budget with real volume: below that it is a roster
+# missing players altogether, not missing replacement time, and must still close.
+MAX_UPSCALE = 1.25
+THIN_CLUB_COVERAGE = 0.85
+GAMES_RATE_BASE, GAMES_RATE_OWN, GAMES_RATE_VOLUME = 3.52, 0.120, 0.309
 SOFT_LINEUP_SPOTS = 9           # a club's lineup spots: their holders are regulars
 SOFT_SCALE = 0.88              # least an everyday-ROLED hitter keeps of his raw volume
 PROJECTION_MAX_PA = 700.0      # no median projection above this (real leaders: ~700-730)
@@ -1434,7 +1446,8 @@ def _close_hitters(raw: np.ndarray, protected: np.ndarray, target: float,
     if not rest.any():
         return _close_one_team(raw, target, ceiling)
     room = target - out[held].sum()
-    room = min(room, MAX_UPSCALE * float(raw[rest].sum()))
+    if float(raw.sum()) >= THIN_CLUB_COVERAGE * target:
+        room = min(room, MAX_UPSCALE * float(raw[rest].sum()))
     out[rest] = _close_one_team(raw[rest], max(room, 0.0), ceiling)
     return out
 
@@ -1713,7 +1726,20 @@ def allocate_playing_time(players: pd.DataFrame, kind: str, *,
         out["Proj_G"] = (out["pt_anchor_G"] * ratio).clip(0, PT_MAX_G).round(1)
     else:
         pa = pd.to_numeric(out[vol_out], errors="coerce")
-        out["Proj_G"] = (pa / PA_PER_TEAM_GAME * 9.0).clip(0, 162).round(1)
+        # GAMES FROM PLATE APPEARANCES, WITH THE PLAYER'S OWN RATE. A flat
+        # 4.22 PA a game (the club average) gave a 660-PA regular 156 games and
+        # a part-timer too few: FanGraphs' PA per game rises with volume (4.03
+        # under 350 PA, 4.13 to 500, 4.37 above) and follows the man's own rate
+        # (Pete Crow-Armstrong bats 4.51 a game: ~150 games, not 156). Fitted to
+        # that export: rate = 3.52 + 0.12 x his own PA per game + 0.31 x PA/600.
+        # Star bias +4.8 -> +0.8 games, their miss 9.8 -> 8.3.
+        own = (pd.to_numeric(out["pt_play_rate"], errors="coerce")
+               if "pt_play_rate" in out.columns
+               else pd.Series(np.nan, index=out.index))
+        own = own.fillna(3.9).clip(2.5, 5.0)
+        rate = (GAMES_RATE_BASE + GAMES_RATE_OWN * own
+                + GAMES_RATE_VOLUME * (pa / 600.0))
+        out["Proj_G"] = (pa / rate).clip(0, 162).round(1)
 
     return out, pd.DataFrame(rows)
 
