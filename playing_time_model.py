@@ -609,6 +609,26 @@ def peak_innings(fielding: pd.DataFrame | None, target_year: int,
     return per_season.groupby(level=0).max()
 
 
+def proven_innings(fielding: pd.DataFrame | None, target_year: int,
+                   seasons: int = 2) -> pd.Series:
+    """{PlayerId -> innings in his LEAST busy of the last `seasons` seasons}.
+
+    A pitcher who threw 165+ in each of the last two years has a workload that is
+    not in doubt; one season in the 100s and one in the 170s is a different
+    statement, and the minimum is what tells them apart.
+    """
+    if fielding is None or len(fielding) == 0 or \
+            not {"Season", "PlayerId", "Pos", "Innings"} <= set(fielding.columns):
+        return pd.Series(dtype=float)
+    f = fielding[(fielding["Pos"] == "P")
+                 & (fielding["Season"] < target_year)
+                 & (fielding["Season"] >= target_year - seasons)]
+    per = (f.assign(Innings=pd.to_numeric(f["Innings"], errors="coerce"))
+           .groupby(["PlayerId", "Season"])["Innings"].sum().unstack())
+    per = per.reindex(columns=range(target_year - seasons, target_year))
+    return per.fillna(0.0).min(axis=1)
+
+
 def _evidence_factor(players: pd.DataFrame, kind: str, *,
                      credit_record: bool = True) -> pd.Series:
     """Within-role differentiation from the player's own volume history.
@@ -922,6 +942,20 @@ def apply_roster_depth(players: pd.DataFrame, kind: str, *,
     standing = sub["pt_standing_raw"] if "pt_standing_raw" in sub.columns \
         else sub["pt_raw"]
     sub["_standing"] = standing / timing
+    # ONE LINEUP SPOT IS A CATCHER'S. A club's nine always include one, but a
+    # catcher's raw volume is lower than a position player's (an anchor of 313
+    # to 500), so by volume alone its first catcher ranked behind eight others
+    # and was decayed as a bench man: Austin Wells 130 PA, Amaya 86, Caratini
+    # 180 — 6 of 33 primary and tandem catchers sat at rank 10 or lower. The
+    # club's top Primary/Tandem catcher is ranked as holding a lineup spot.
+    if kind == "hitter":
+        is_c = sub["pt_role"].astype(str).isin(
+            ["Catcher - Primary", "Catcher - Tandem"])
+        if is_c.any():
+            top = (sub.loc[is_c].groupby(sub.loc[is_c, team_col])["_standing"]
+                   .idxmax())
+            sub["_standing"] = sub["_standing"].astype(float)
+            sub.loc[top.values, "_standing"] += 1e6
     sub = sub.sort_values(["_order", "_standing"], ascending=[True, False])
     rank = (sub.groupby([sub[team_col], sub["pt_family"]]).cumcount() + 1
             ).reindex(out.loc[eligible].index)
@@ -1272,6 +1306,147 @@ def _reserve_by_club(reserved: float, declared: dict[int, float],
     return {t: reserved * w / total for t, w in weights.items()}
 
 
+# PROVEN EVERYDAY PLAYERS ARE NOT SCALED DOWN BY THEIR CLUB'S DEPTH.
+#
+# Each club closes on one budget, and the volumes it closes are role anchors
+# times evidence and durability, which league-wide add up to 14% MORE than a
+# club has (the mean closure scale is 0.89, and it runs from 0.73 at Seattle to
+# 1.09 at the Angels). Scaling everybody by it flatters nobody and punishes the
+# players whose volume is least in doubt: the 35 hitters with 140+ games in each
+# of the last three seasons (trailing average 155, about 630 PA a year) project
+# at 534 PA and 126 games — 69% of them under 140 games — and Matt Olson, 162
+# games last year, comes out at 583 PA from a raw 724. The same proportional
+# scaling inflates the thin clubs: Neto 760 PA and 162 games, Wood 730, Devers
+# 733, Adames 689, Trout 688 at the Angels, Nationals and Giants.
+#
+# A hitter whose own record says he plays every day (games, play rate) and whose
+# role is an everyday role is allocated his raw volume, bounded by
+# PROTECT_CAP, BEFORE the club closes; everybody else absorbs the club's
+# oversubscription (or its shortfall). The protected are capped as a group so a
+# club made entirely of them still closes.
+FULL_ROSTER_MIN = 13           # projected players below which a club MUST close on its budget
+PROTECT_REGULARS = True        # False = the old proportional closure
+PROTECT_MIN_GAMES = 145.0      # weighted mean games over his recent seasons
+PROTECT_MIN_ANCHOR = 450.0     # an everyday-sized role
+PROTECT_MIN_RATE = 3.9         # PA per game played: he is in the lineup, not a pinch bat
+PROTECT_CAP = 660.0            # the most a median projection gives anyone
+MAX_UPSCALE = float("inf")    # a thin club's shortfall goes to its unprotected bench, uncapped (it must still close)
+SOFT_LINEUP_SPOTS = 9           # a club's lineup spots: their holders are regulars
+SOFT_SCALE = 0.88              # least an everyday-ROLED hitter keeps of his raw volume
+PROJECTION_MAX_PA = 700.0      # no median projection above this (real leaders: ~700-730)
+PROTECT_MAX_SHARE = 0.85       # of a club's budget, in total
+
+
+def protected_mask(players: pd.DataFrame) -> pd.Series:
+    """Hitters whose own record and role say they play every day."""
+    idx = players.index
+    need = {"pt_games_wmean", "pt_anchor"}
+    if not need <= set(players.columns):
+        return pd.Series(False, index=idx)
+    g = pd.to_numeric(players["pt_games_wmean"], errors="coerce")
+    a = pd.to_numeric(players["pt_anchor"], errors="coerce")
+    m = (g >= PROTECT_MIN_GAMES) & (a >= PROTECT_MIN_ANCHOR)
+    if "pt_play_rate" in players.columns:
+        r = pd.to_numeric(players["pt_play_rate"], errors="coerce")
+        m &= (r >= PROTECT_MIN_RATE) | r.isna()
+    if "pt_availability" in players.columns:
+        m &= pd.to_numeric(players["pt_availability"], errors="coerce") \
+            .fillna(1.0) >= 0.95
+    return m.fillna(False)
+
+
+def _close_hitters(raw: np.ndarray, protected: np.ndarray, target: float,
+                   ceiling: float, everyday: np.ndarray | None = None
+                   ) -> np.ndarray:
+    """Close a club's hitters on its budget.
+
+    Three tiers. PROVEN regulars (a record of playing every day) keep their raw
+    volume, bounded by PROTECT_CAP. Other players in an EVERYDAY ROLE keep at
+    least SOFT_SCALE of theirs — a regular with an injury history is still the
+    club's regular, and scaling him by Seattle's 0.73 took Austin Riley from 630
+    to 472. Everyone else absorbs the club's oversubscription. When a club has
+    LESS raw volume than its budget, that last group is scaled up by at most
+    MAX_UPSCALE: the shortfall is playing time for players this model does not
+    project (replacement level, the unrostered), not extra plate appearances for
+    the men who are there. Before, the Angels' closure scale was 1.09 and handed
+    Zach Neto 760 plate appearances and 162 games.
+    """
+    raw = np.asarray(raw, dtype=float)
+    if raw.size < FULL_ROSTER_MIN:
+        # Too few players to be a roster: the budget is theirs, exactly as ever.
+        return _close_one_team(raw, target, ceiling)
+    ceiling = min(ceiling, PROJECTION_MAX_PA)
+    hard = np.asarray(protected, dtype=bool) & (raw > 0)
+    soft = (np.asarray(everyday, dtype=bool) & (raw > 0) & ~hard
+            if everyday is not None else np.zeros_like(hard))
+    out = np.zeros_like(raw)
+    out[hard] = np.minimum(raw[hard], min(PROTECT_CAP, ceiling))
+    out[soft] = np.minimum(raw[soft] * SOFT_SCALE, min(PROTECT_CAP, ceiling))
+    held = hard | soft
+    cap_total = PROTECT_MAX_SHARE * target
+    if out[held].sum() > cap_total:
+        # PROVEN regulars first: the soft tier gives way before they do, and
+        # only if even they alone exceed the cap are they scaled.
+        h = out[hard].sum()
+        if h >= cap_total:
+            out[hard] *= cap_total / h
+            out[soft] = 0.0
+        else:
+            out[soft] *= (cap_total - h) / out[soft].sum()
+    rest = ~held
+    if not rest.any():
+        return _close_one_team(raw, target, ceiling)
+    room = target - out[held].sum()
+    room = min(room, MAX_UPSCALE * float(raw[rest].sum()))
+    out[rest] = _close_one_team(raw[rest], max(room, 0.0), ceiling)
+    return out
+
+
+# The same thing for pitchers. 22 starters threw 165+ innings in each of the last
+# two seasons; they project at 174 against 179 and the worst are cut 20% by
+# their club's depth (Gausman 185 -> 149, Ray 177 -> 146), while a thin club's
+# closure scale runs to 1.26 (the Giants). A proven workhorse in a rotation role
+# keeps his raw volume (bounded by PROTECT_CAP_IP), the rest of the rotation at
+# least SOFT_SCALE_IP of its own, and a thin staff's shortfall is not handed to
+# whoever is there (MAX_UPSCALE).
+PROTECT_PITCHERS = True
+PROTECT_MIN_PROVEN_IP = 160.0   # in the LEAST busy of the last two seasons
+PROTECT_MIN_ANCHOR_IP = 150.0   # a rotation anchor (Ace / Mid-Rotation)
+PROTECT_CAP_IP = 205.0
+MAX_UPSCALE_IP = float("inf")  # likewise for innings
+SOFT_SCALE_IP = 0.90
+PROTECT_MAX_SHARE_IP = 0.70
+
+
+def _close_pitchers(raw: np.ndarray, hard: np.ndarray, soft: np.ndarray,
+                    target: float, ceiling: float) -> np.ndarray:
+    raw = np.asarray(raw, dtype=float)
+    if raw.size < FULL_ROSTER_MIN:
+        return _close_one_team(raw, target, ceiling)
+    hard = np.asarray(hard, dtype=bool) & (raw > 0)
+    soft = np.asarray(soft, dtype=bool) & (raw > 0) & ~hard
+    out = np.zeros_like(raw)
+    out[hard] = np.minimum(raw[hard], min(PROTECT_CAP_IP, ceiling))
+    out[soft] = np.minimum(raw[soft] * SOFT_SCALE_IP,
+                           min(PROTECT_CAP_IP, ceiling))
+    held = hard | soft
+    cap_total = PROTECT_MAX_SHARE_IP * target
+    if out[held].sum() > cap_total:
+        h = out[hard].sum()
+        if h >= cap_total:
+            out[hard] *= cap_total / h
+            out[soft] = 0.0
+        else:
+            out[soft] *= (cap_total - h) / out[soft].sum()
+    rest = ~held
+    if not rest.any():
+        return _close_one_team(raw, target, ceiling)
+    room = min(target - out[held].sum(),
+               MAX_UPSCALE_IP * float(raw[rest].sum()))
+    out[rest] = _close_one_team(raw[rest], max(room, 0.0), ceiling)
+    return out
+
+
 def allocate_playing_time(players: pd.DataFrame, kind: str, *,
                           team_col: str = "Pred_target_team_id",
                           reserves: dict | None = None,
@@ -1380,7 +1555,33 @@ def allocate_playing_time(players: pd.DataFrame, kind: str, *,
             continue
         raw = pd.to_numeric(out.loc[proj_idx, "pt_raw"],
                             errors="coerce").fillna(0.0).to_numpy()
-        closed = _close_one_team(raw, target, ceiling)
+        if (not is_pa) and PROTECT_PITCHERS and "pt_proven_ip" in block.columns:
+            blk = out.loc[proj_idx]
+            anchor = pd.to_numeric(blk["pt_anchor"], errors="coerce")
+            rotation = (anchor >= PROTECT_MIN_ANCHOR_IP).fillna(False)
+            proven = (pd.to_numeric(blk["pt_proven_ip"], errors="coerce")
+                      >= PROTECT_MIN_PROVEN_IP).fillna(False)
+            closed = _close_pitchers(raw, (rotation & proven).to_numpy(),
+                                     rotation.to_numpy(), target, ceiling)
+        elif is_pa and PROTECT_REGULARS:
+            blk = out.loc[proj_idx]
+            everyday = (pd.to_numeric(blk["pt_anchor"], errors="coerce")
+                        >= PROTECT_MIN_ANCHOR).fillna(False)
+            # ...and a club has NINE lineup spots: whoever holds one is a
+            # regular whatever his blended role anchor says. Chisholm,
+            # Dubon, Ty France and Canzone are all their club's 7th or 8th
+            # lineup bat with a blended anchor just under the bar, and were
+            # scaled far harder than the club's scale implied (raw 532 -> 272).
+            if {"pt_depth_rank", "pt_family"} <= set(blk.columns):
+                nine = ((pd.to_numeric(blk["pt_depth_rank"], errors="coerce")
+                         <= SOFT_LINEUP_SPOTS)
+                        & (blk["pt_family"].astype(str) == "LINEUP"))
+                everyday = everyday | nine.fillna(False)
+            everyday = everyday.to_numpy()
+            closed = _close_hitters(raw, protected_mask(blk).to_numpy(),
+                                    target, ceiling, everyday)
+        else:
+            closed = _close_one_team(raw, target, ceiling)
         out.loc[proj_idx, vol_out] = closed
         rows.append({
             "team_id": int(team_id), "n": len(block),
@@ -1531,6 +1732,8 @@ def project_playing_time(players: pd.DataFrame, kind: str, *,
         peak = peak_innings(fielding, target_year)
         out["pt_peak_ip"] = pd.to_numeric(out["PlayerId"], errors="coerce") \
             .map(peak)
+        out["pt_proven_ip"] = pd.to_numeric(out["PlayerId"], errors="coerce") \
+            .map(proven_innings(fielding, target_year))
     if kind == "pitcher" and "pt_tier" in out.columns \
             and "pt_role" in out.columns:
         # A pitcher with a real record whose job is a real job is a major
