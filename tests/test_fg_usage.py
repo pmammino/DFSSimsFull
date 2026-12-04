@@ -187,3 +187,46 @@ def test_prospects_run_down_the_depth_queue_more_slowly():
     finally:
         M.PROSPECT_DECAY_EXPONENT = 0.6
     assert a > b
+
+
+def test_the_saved_files_carry_fanGraphs_volume_and_it_is_a_prior_on_raw_volume():
+    import playing_time_model as M
+    for plural in ("hitters", "pitchers"):
+        raw = pd.read_csv(ROOT / "rosters" / f"player_roles_{plural}_2027.csv")
+        assert "FG Volume" in raw.columns and raw["FG Volume"].notna().sum() > 500
+    assert M.FG_VOLUME_WEIGHT == {"hitter": 0.5, "pitcher": 0.3}
+
+
+def test_fg_volume_pulls_raw_volume_toward_it_before_the_club_closes(tmp_path):
+    import playing_time_model as M
+    sys.path.insert(0, str(ROOT / "tests"))
+    from test_playing_time_model import _hitters
+    base = _hitters()
+    pid = int(base["PlayerId"].iloc[0])
+    pd.DataFrame([{"PlayerId": pid, "Role": "Bench Bat", "FG Volume": 600.0}]) \
+        .to_csv(tmp_path / "player_roles_hitters_2027.csv", index=False)
+
+    def raw(weight):
+        saved = dict(M.FG_VOLUME_WEIGHT)
+        M.FG_VOLUME_WEIGHT["hitter"] = weight
+        try:
+            out, _, _ = M.project_playing_time(base, "hitter", target_year=2027,
+                                               roster_path=tmp_path, feed_dir=None)
+        finally:
+            M.FG_VOLUME_WEIGHT.update(saved)
+        o = out.set_index("PlayerId")
+        return o["pt_raw"] / o["pt_depth_factor"]      # before the depth decay
+
+    off, on = raw(0.0), raw(0.5)
+    own = off.loc[pid]
+    assert on.loc[pid] == pytest.approx(0.5 * own + 0.5 * 600.0, rel=1e-6)
+    others = [i for i in off.index if i != pid]
+    assert np.allclose(off.loc[others].to_numpy(), on.loc[others].to_numpy())
+
+
+def test_the_team_file_holds_fanGraphs_teams_and_loads():
+    from team_context import load_team_overrides, team_id_for_abbr
+    ov = load_team_overrides(ROOT / "rosters" / "team_assignments_2027.json")
+    assert len(ov) > 4000
+    assert all(v is not None for v in ov.values())
+    assert team_id_for_abbr("SFG") is not None and team_id_for_abbr("KCR") is not None

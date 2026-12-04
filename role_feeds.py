@@ -1519,6 +1519,9 @@ def repair_ages(players: pd.DataFrame, ev: dict[int, dict], *,
 FG_FILES = {"hitter": "fg_hitters.csv", "pitcher": "fg_pitchers.csv"}
 # How far a disagreeing FG role pulls the mixture, by kind. OFF (0) — see below.
 #
+# UPDATE 2026-12-04: run again from the newer export at 0.95 on both sides, and the
+# export's projected PA / IP and teams were saved too (see feeds/README.md).
+#
 # THIS FEED WAS USED ONCE, ON PURPOSE. On 2026-11-18 it was run at 0.80 on both
 # sides to generate `rosters/player_roles_{hitters,pitchers}_2027.csv`, which are
 # the saved result (1,082 hitters, 1,143 pitchers; they reproduce that run to

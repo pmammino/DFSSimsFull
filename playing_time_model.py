@@ -309,8 +309,11 @@ def load_role_overrides(path: str | Path, kind: str) -> pd.DataFrame:
     if mix is not None:
         df["Role Mix"] = mix
 
+    if "FG Volume" in df.columns:
+        df["FG Volume"] = pd.to_numeric(df["FG Volume"], errors="coerce")
     keep = ["PlayerId"] + [c for c in ("Role", "Role Mix", "Role Start",
-                                       "Availability") if c in df.columns]
+                                       "Availability", "FG Volume")
+                           if c in df.columns]
     return df[keep].drop_duplicates("PlayerId", keep="last")
 
 
@@ -817,6 +820,7 @@ BULLPEN_ROLE_MIN_TBF = 100.0
 # real major-league evidence and for a man who has not debuted the answer is
 # no and always will be until he does.
 ARRIVAL_SOURCE = "feed:prospect"
+FG_ARRIVAL_MIN = 60.0     # PA / IP of saved FanGraphs volume that makes a floor player an arrival
 
 
 def arriving(players: pd.DataFrame) -> pd.Series:
@@ -842,10 +846,17 @@ def arriving(players: pd.DataFrame) -> pd.Series:
     # statement inert — 47 of the 66 translated hitters FanGraphs projects at
     # 50+ plate appearances had a saved role and sat at one.
     if {"pt_tier", "pt_role", "mle_source"} <= set(players.columns):
-        saved = ((src == "override")
-                 & (players["pt_tier"].astype(str) == TIER_FLOOR)
-                 & players["mle_source"].astype(str).str.strip().eq("MiLB")
-                 & ~players["pt_role"].astype(str).map(is_depth_role))
+        floor = players["pt_tier"].astype(str) == TIER_FLOOR
+        real = ~players["pt_role"].astype(str).map(is_depth_role)
+        saved = ((src == "override") & floor & real
+                 & players["mle_source"].astype(str).str.strip().eq("MiLB"))
+        # ...and anyone at the floor with a saved real role and a FanGraphs
+        # projection of real volume, MiLB translation or not: Cody Ponce (146
+        # IP, back from Korea with no MLB record), River Ryan, Jake Bloss.
+        if "pt_fg_volume" in players.columns:
+            fgv = pd.to_numeric(players["pt_fg_volume"], errors="coerce")
+            saved = saved | ((src == "override") & floor & real
+                             & (fgv >= FG_ARRIVAL_MIN))
         arrival = arrival | saved
     return arrival
 
@@ -1125,6 +1136,16 @@ def raw_volumes(players: pd.DataFrame, kind: str,
         out["pt_standing_raw"] = (
             out["pt_anchor"] * out["pt_season_share"]
             * _evidence_factor(out, kind, credit_record=False))
+    # FanGraphs' projected volume as a PRIOR on the raw volume (before the club
+    # closes and the depth decay applies, so the budget and the protections
+    # still decide the final number). Only where the saved role file carries
+    # one; 0 = off.
+    w_fg = FG_VOLUME_WEIGHT.get(kind, 0.0)
+    if w_fg > 0 and "pt_fg_volume" in out.columns:
+        fgv = pd.to_numeric(out["pt_fg_volume"], errors="coerce")
+        m = fgv.notna() & (fgv > 0) & out["pt_raw"].notna()
+        out.loc[m, "pt_raw"] = ((1.0 - w_fg) * out.loc[m, "pt_raw"]
+                                + w_fg * fgv[m])
     out = apply_roster_depth(out, kind, team_col=team_col)
     return out
 
@@ -1325,6 +1346,22 @@ def _reserve_by_club(reserved: float, declared: dict[int, float],
 # oversubscription (or its shortfall). The protected are capped as a group so a
 # club made entirely of them still closes.
 FULL_ROSTER_MIN = 13           # projected players below which a club MUST close on its budget
+# How far a player's raw volume is pulled toward FanGraphs' projected PA / IP
+# (the `FG Volume` column of the saved role files). 0 = off.
+#
+# Measured on the 2027 refresh against the 2026-12-04 FanGraphs export (roles at
+# 0.95; distance to FanGraphs | distance to the real 2024-26 rank curve):
+#
+#   hitters    w=0    MAE 53.9 corr .950 | .223    w=.3  48.7 .956 | .205
+#              w=.5   48.1 .955 | .210 (ranks 2-5 at .94-.96 of real)
+#              w=.7   51.5 .948 | .225             w=.9  57.8 .930 | .265
+#   pitchers   w=0    MAE 20.1 corr .916 | .269    w=.3  17.8 .933 | .296 (4th SP 1.07)
+#              w=.5   16.6 .940 | .335 (4th SP 1.09: outside the 1.08 guard)
+#              w=.7   15.7 .944 | .399             w=.9  15.7 .945 | .478
+#
+# Hitters peak near 0.5 and then get WORSE as the blend imports FanGraphs'
+# own over-subscription; pitchers are held at the staff-shape guard.
+FG_VOLUME_WEIGHT = {"hitter": 0.5, "pitcher": 0.3}
 PROTECT_REGULARS = True        # False = the old proportional closure
 PROTECT_MIN_GAMES = 145.0      # weighted mean games over his recent seasons
 PROTECT_MIN_ANCHOR = 450.0     # an everyday-sized role
@@ -1724,6 +1761,15 @@ def project_playing_time(players: pd.DataFrame, kind: str, *,
     # from the override, by up to 190 plate appearances. Availability is the
     # one override that is NOT about the job, and it still goes on after the
     # default is reset below.
+    # FanGraphs' own projected PA / IP, saved beside the role it implied. It is
+    # not a role override: it is a prior for the VOLUME, blended in by
+    # raw_volumes at FG_VOLUME_WEIGHT.
+    out["pt_fg_volume"] = np.nan
+    if "FG Volume" in ov.columns:
+        fgv = ov.dropna(subset=["FG Volume"]).drop_duplicates("PlayerId") \
+            .set_index("PlayerId")["FG Volume"]
+        out["pt_fg_volume"] = pd.to_numeric(out["PlayerId"], errors="coerce") \
+            .map(fgv)
     role_cols = [c for c in ("PlayerId", "Role", "Role Mix", "Role Start")
                  if c in ov.columns]
     out, ov_stats = apply_role_overrides(

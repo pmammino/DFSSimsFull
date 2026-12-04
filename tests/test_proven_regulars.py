@@ -110,3 +110,14 @@ def test_a_clubs_first_catcher_holds_a_lineup_spot_whatever_his_volume():
                          pt_role_start="Opening Day", pt_raw=200.0)]
     out2 = M.apply_roster_depth(pd.DataFrame(extra), "hitter")
     assert out2[out2.PlayerId == 98].iloc[0]["pt_depth_rank"] > 9
+
+
+def test_a_floor_player_with_a_saved_role_and_real_fanGraphs_volume_is_an_arrival():
+    p = pd.DataFrame({
+        "PlayerId": [1, 2, 3, 4], "pt_tier": ["floor"] * 4,
+        "mle_source": ["", "", "", ""],
+        "pt_role": ["Mid-Rotation Starter (SP2-3)", "Mid-Rotation Starter (SP2-3)",
+                    "Depth (no MLB IP)", "Mid-Rotation Starter (SP2-3)"],
+        "pt_role_source": ["override", "override", "override", "default"],
+        "pt_fg_volume": [146.0, 20.0, 146.0, 146.0]})
+    assert list(M.arriving(p)) == [True, False, False, False]
