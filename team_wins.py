@@ -394,7 +394,7 @@ def wins_report(wins: pd.DataFrame, *, top: int = 10) -> str:
 # long enough to be the pitcher of record. A reliever's is his innings times the
 # same win rate, since he pitches the games in proportion to his innings.
 SP_WIN_SHARE = 0.65
-SP_LOSS_SHARE = 0.60
+SP_LOSS_SHARE = 0.64
 # A decision is a noisy outcome of a game result, so its projection is regressed:
 # each pitcher's weight is pulled this fraction of the way to his club's
 # average, which shrinks the spread between aces and the rest WITHOUT moving
@@ -402,6 +402,8 @@ SP_LOSS_SHARE = 0.60
 # a pitcher's record stays coherent. 0.0 = the Pythagorean spread as it falls
 # out; 1.0 = every starter on a club identical. An assumption, like the shares.
 DECISION_REGRESSION = 0.25
+# Longest average relief outing a decision-weight will credit (innings).
+RELIEF_IP_PER_APP = 1.5
 PYTH_EXPONENT = 1.83
 QS_IP_MIDPOINT = 5.3
 QS_IP_SCALE = 0.9
@@ -485,9 +487,16 @@ def project_decisions(pitchers: pd.DataFrame, pools: pd.DataFrame, *,
         # a swingman has his innings in proportion to the games he relieved.
         # (Subtracting an assumed innings-per-start instead gave a 6.3-inning
         # starter 45 phantom relief innings and a share of the bullpen's wins.)
-        relief_ip = ip[pos] * np.clip((g[pos] - starts) / np.maximum(g[pos], 1e-9),
-                                      0.0, 1.0)
         relief_cap = np.maximum(g[pos] - starts, 0.0)
+        # ...but a swingman's START innings are not relief work. Prorating his
+        # total by games gave Manaea 80 "relief" innings in 27 relief games
+        # (3.0 an outing, ~6 of them really his starts' tail), a second full
+        # helping of the bullpen's decisions on top of his starts' share. A
+        # relief appearance is bounded by RELIEF_IP_PER_APP innings.
+        relief_ip = np.minimum(
+            ip[pos] * np.clip((g[pos] - starts) / np.maximum(g[pos], 1e-9),
+                              0.0, 1.0),
+            RELIEF_IP_PER_APP * relief_cap)
         for decide, long_pow, pool_total, share, dest in (
                 (pw, 1.0, wins, SP_WIN_SHARE, w),
                 ((1.0 - pw) / np.clip(pw, 1e-6, None), 0.5, losses,
