@@ -797,9 +797,11 @@ def test_an_arrival_competes_for_his_playing_time_like_everyone_else():
 
     # And the pool stays near the real one: a club carries about 23 position
     # players who take a plate appearance, and the arrival is one of them
-    # rather than a twenty-sixth.
+    # rather than a twenty-sixth. (The bound is 28.5, not 25.5, once clubs come
+    # from the FanGraphs team file: it lists ~28 hitters per club, so the pool
+    # starts there; the pre-fix inflation this guards is +2 on top of any base.)
     pool = out[out["pt_tier"].astype(str) != "floor"]
-    assert pool.groupby("Pred_target_team_id").size().mean() < 25.5
+    assert pool.groupby("Pred_target_team_id").size().mean() < 28.5
 
 
 @has_feeds
