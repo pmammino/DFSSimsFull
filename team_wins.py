@@ -394,7 +394,7 @@ def wins_report(wins: pd.DataFrame, *, top: int = 10) -> str:
 # long enough to be the pitcher of record. A reliever's is his innings times the
 # same win rate, since he pitches the games in proportion to his innings.
 SP_WIN_SHARE = 0.65
-SP_LOSS_SHARE = 0.55
+SP_LOSS_SHARE = 0.60
 # A decision is a noisy outcome of a game result, so its projection is regressed:
 # each pitcher's weight is pulled this fraction of the way to his club's
 # average, which shrinks the spread between aces and the rest WITHOUT moving
