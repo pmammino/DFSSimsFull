@@ -501,3 +501,28 @@ def test_a_missing_batted_ball_pool_warns_rather_than_failing(monkeypatch):
 
 if __name__ == "__main__":
     sys.exit(pytest.main([__file__, "-q"]))
+
+
+def _closure(per_club_pa, col="Proj_PA"):
+    """Run the hitter closure gate on one projected 'player' per club."""
+    import pandas as pd
+    from verify_refresh import Checks, check_playing_time
+    n = len(per_club_pa)
+    h = pd.DataFrame({
+        "PlayerId": range(n), "Pred_target_team_id": [100 + i for i in range(n)],
+        "pt_tier": ["projected"] * n, "pt_source": ["model"] * n,
+        "Proj_PA": per_club_pa})
+    p = h.assign(Proj_IP=1458.0)
+    c = Checks()
+    check_playing_time(c, h, p, 2027)
+    return {r[1]: r[0] for r in c.rows}
+
+
+def test_a_thin_club_may_fall_short_of_its_budget_but_never_exceed_it():
+    # the thin-club bench cap leaves clubs short by design (-10.5% observed)
+    short = _closure([6156.0] * 29 + [6156.0 * 0.90])
+    assert short["Proj_PA team closure"] == "PASS"
+    # ...but not by more than the cap can explain (15%)...
+    assert _closure([6156.0] * 29 + [6156.0 * 0.80])["Proj_PA team closure"] == "FAIL"
+    # ...and the cap never ADDS plate appearances.
+    assert _closure([6156.0] * 29 + [6156.0 * 1.05])["Proj_PA team closure"] == "FAIL"

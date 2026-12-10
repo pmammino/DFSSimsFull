@@ -72,6 +72,16 @@ OFFENSE_DEFENSE_MAX_GAP = 0.01
 # so the band is set where it will catch a drift without failing on a
 # residual we have named and not yet resolved.
 VOLUME_MAX_GAP = 0.015
+# The thin-club bench cap (playing_time_model.MAX_UPSCALE) deliberately leaves a
+# club short of its plate-appearance budget by the part nobody on its roster
+# should play — replacement level — instead of handing it to the bench (the
+# Angels' Lowe/Guzman/Peraza ran 140-160 PA over FanGraphs). Measured when it was
+# adopted: -1.6% of league plate appearances at 1.25 (-3.0% at 1.15) and 12 clubs
+# short of 6,156. So the hitter gate is ONE-SIDED: a club may be short by up to
+# (1 - THIN_CLUB_COVERAGE) of its budget (the cap only applies to a club that
+# covers at least that much with real volume), never over; and plate appearances
+# may fall short of batters faced by up to this much beyond VOLUME_MAX_GAP.
+THIN_CLUB_PA_SHORTFALL = 0.03
 
 # How much of the projected league the UNSIGNED class may hold before it is
 # a data problem rather than an offseason. Free agents sit beside the thirty
@@ -319,9 +329,17 @@ def check_playing_time(checks: Checks, h: pd.DataFrame,
             target = pd.Series({t: budget - held.get(t, 0.0)
                                 for t in per.index})
             if len(per):
-                off = (per - target.reindex(per.index)).abs()
-                worst = float(off.max())
-                checks.add(PASS if worst <= budget * 0.02 else FAIL,
+                diff = per - target.reindex(per.index)
+                short_ok = 0.0
+                if col == "Proj_PA":
+                    from playing_time_model import THIN_CLUB_COVERAGE
+                    short_ok = (1.0 - THIN_CLUB_COVERAGE) * budget
+                over = float(diff.clip(lower=0).max())
+                short = float((-diff).clip(lower=0).max())
+                worst = max(over, short)
+                ok = over <= budget * 0.02 and short <= max(budget * 0.02,
+                                                            short_ok)
+                checks.add(PASS if ok else FAIL,
                            f"{col} team closure",
                            f"{len(per)} clubs, worst off target by "
                            f"{worst:,.1f} of {budget:,.0f} (projected only"
@@ -671,7 +689,9 @@ def check_league_calibration(checks: Checks, h: pd.DataFrame,
     tbf_total = float(np.nansum(_club_only(p, wp_all)))
     if pa_total > 0 and tbf_total > 0:
         vol = tbf_total / pa_total - 1.0
-        status = PASS if abs(vol) <= VOLUME_MAX_GAP else FAIL
+        # vol > 0 = fewer PA than batters faced: the thin-club cap's doing.
+        status = PASS if -VOLUME_MAX_GAP <= vol <= (
+            VOLUME_MAX_GAP + THIN_CLUB_PA_SHORTFALL) else FAIL
         checks.add(status, "PA vs batters faced",
                    f"{pa_total:,.0f} PA vs {tbf_total:,.0f} faced "
                    f"({vol:+.2%}, clubs only)"
