@@ -861,11 +861,19 @@ def arriving(players: pd.DataFrame) -> pd.Series:
         # projection of real volume, MiLB translation or not: Cody Ponce (146
         # IP, back from Korea with no MLB record), River Ryan, Jake Bloss.
         if "pt_fg_volume" in players.columns:
-            fgv = pd.to_numeric(players["pt_fg_volume"], errors="coerce")
+            # float64, not whatever the column arrived as: off a nullable
+            # Int64 PlayerId the saved-volume map comes back as Float64, where
+            # `NA >= 60` is NA rather than False, and one NA in this mask made
+            # `np.where(at_floor, ...)` raise "boolean value of NA is
+            # ambiguous" and left every hitter without a Proj_PA.
+            fgv = pd.to_numeric(players["pt_fg_volume"], errors="coerce") \
+                .astype("float64")
             saved = saved | ((src == "override") & floor & real
                              & (fgv >= FG_ARRIVAL_MIN))
         arrival = arrival | saved
-    return arrival
+    # A plain bool mask whatever the inputs were: every caller negates it or
+    # ANDs it into a tier mask that goes straight into np.where.
+    return arrival.fillna(False).astype(bool)
 
 
 PROSPECT_CAREER_PA = 700.0     # a major-league career shorter than this is a debut
@@ -1559,7 +1567,7 @@ def allocate_playing_time(players: pd.DataFrame, kind: str, *,
     # not a saving: real first-year position players take 8.9% of all league
     # plate appearances, 114 of them a season, and flooring them hands that
     # playing time to incumbents who will not be taking it.
-    at_floor &= ~arriving(out)
+    at_floor = (at_floor.fillna(False).astype(bool)) & ~arriving(out)
 
     out[vol_out] = np.nan
     out.loc[at_floor, vol_out] = floor_v
@@ -1802,7 +1810,7 @@ def project_playing_time(players: pd.DataFrame, kind: str, *,
         fgv = ov.dropna(subset=["FG Volume"]).drop_duplicates("PlayerId") \
             .set_index("PlayerId")["FG Volume"]
         out["pt_fg_volume"] = pd.to_numeric(out["PlayerId"], errors="coerce") \
-            .map(fgv)
+            .map(fgv).astype("float64")
     role_cols = [c for c in ("PlayerId", "Role", "Role Mix", "Role Start")
                  if c in ov.columns]
     out, ov_stats = apply_role_overrides(

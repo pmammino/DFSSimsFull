@@ -161,3 +161,19 @@ def test_the_seed_script_reports_a_name_it_cannot_find(tmp_path):
     hit.write_text("Name,Team,G,PA,AB,H,MLBAMID\nSomeone,CHC,100,400,360,90,1\n")
     assert S.main(["--fg-hitters", str(hit), "--players", "Nobody Here",
                    "--root", str(tmp_path)]) == 1
+
+
+def test_a_nullable_player_id_and_fg_volume_do_not_leak_NA_into_the_arrival_mask():
+    """The live run's frame has an Int64 PlayerId; the saved-volume map then
+    comes back nullable and `NA >= 60` is NA. That NA reached np.where in
+    allocate_playing_time ("boolean value of NA is ambiguous") and every hitter
+    lost its Proj_PA."""
+    df = pd.DataFrame({
+        "PlayerId": pd.array([1, 2, 3], dtype="Int64"),
+        "pt_role_source": ["override", "override", "default"],
+        "pt_tier": ["floor", "floor", "floor"],
+        "pt_role": ["Bench Bat", "Bench Bat", "Depth (no MLB PA)"],
+        "mle_source": ["MiLB", "FGMLE", "MiLB"],
+        "pt_fg_volume": pd.array([120.0, pd.NA, pd.NA], dtype="Float64")})
+    m = PT.arriving(df)
+    assert m.dtype == bool and m.tolist() == [True, True, False]
