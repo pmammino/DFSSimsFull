@@ -1483,6 +1483,14 @@ def main():
             # are already set, so the output stays valid with Proj_* unmodeled.
             print(f"  playing-time model FAILED for {_kind}s "
                   f"({type(e).__name__}: {e}) — leaving tiers unmodeled")
+            # The one-line message above cost a whole workflow run to
+            # diagnose ("boolean value of NA is ambiguous", no location). Say
+            # WHERE, and what the frame looked like.
+            import traceback
+            traceback.print_exc()
+            _odd = {c: str(t) for c, t in _df.dtypes.items()
+                    if str(t) not in ("float64", "int64", "object", "bool")}
+            print(f"  frame: {len(_df)} rows; non-default dtypes: {_odd}")
 
     # Step 13c — reconcile the two sides onto one league.
     #
