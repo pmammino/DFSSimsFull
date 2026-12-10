@@ -156,6 +156,45 @@ MLE_PITCHER_FACTORS = {
 # organizational completeness, not because we claim to know their MLB rates.
 MLE_PA_CREDIBILITY = {"AAA": 0.55, "AA": 0.35, "A+": 0.20, "A": 0.12}
 
+# ── Foreign professional leagues (NPB / KBO / CPBL) ────────────────────────────
+# Players who come over from Japan, Korea or Taiwan have no MLB history AND no
+# minor-league line in statsapi, so MLE could not see them at all (Teruaki Sato,
+# Hiromi Itoh: no baseline, no row in the output). They are translated through
+# the SAME machinery as a minor leaguer, from a supplied stat file
+# (minors_inputs/foreign_<season>.csv, see data_acquisition.load_foreign_feed),
+# with a level of their own. The levels sit ABOVE Triple-A in credibility: these
+# are established professionals, not prospects.
+#
+# THE NUMBERS BELOW ARE ASSUMPTIONS, in the same sense as the A+/A rows above:
+# starting points from the usual translation lore (NPB plays a touch below MLB
+# with a similar run environment; KBO scores a lot more and its pitching is
+# weaker; CPBL is the weakest of the three). They are not fitted to the players
+# who actually crossed over — do that once enough have.
+#
+# "FGMLE" is not a league. It is a line that is ALREADY an MLB-equivalent
+# projection (a FanGraphs export row) used as the baseline for a player who has
+# no stat file yet: identity factors, middling credibility.
+FOREIGN_LEVELS = ("NPB", "KBO", "CPBL", "FGMLE")
+MLE_HITTER_FACTORS.update({
+    "NPB":   {"K%": 1.10, "BB%": 0.95, "HR": 0.85, "2B": 0.92, "3B": 0.85,
+              "BABIP": 0.94, "SB": 0.90},
+    "KBO":   {"K%": 1.12, "BB%": 0.92, "HR": 0.72, "2B": 0.88, "3B": 0.80,
+              "BABIP": 0.91, "SB": 0.85},
+    "CPBL":  {"K%": 1.25, "BB%": 0.88, "HR": 0.65, "2B": 0.82, "3B": 0.75,
+              "BABIP": 0.89, "SB": 0.80},
+    "FGMLE": {"K%": 1.0, "BB%": 1.0, "HR": 1.0, "2B": 1.0, "3B": 1.0,
+              "BABIP": 1.0, "SB": 1.0},
+})
+MLE_PITCHER_FACTORS.update({
+    "NPB":   {"K%": 0.90, "BB%": 1.05, "HR": 1.12, "BABIP": 1.02},
+    "KBO":   {"K%": 0.82, "BB%": 1.10, "HR": 1.28, "BABIP": 1.04},
+    "CPBL":  {"K%": 0.74, "BB%": 1.15, "HR": 1.40, "BABIP": 1.05},
+    "FGMLE": {"K%": 1.0, "BB%": 1.0, "HR": 1.0, "BABIP": 1.0},
+})
+MLE_PA_CREDIBILITY.update({"NPB": 0.60, "KBO": 0.45, "CPBL": 0.30,
+                           "FGMLE": 0.50})
+FOREIGN_LOCAL_FEED = Path("./minors_inputs/foreign_<season>.csv")
+
 # Shrinkage applied to the TRANSLATED rates themselves, in effective-PA space.
 #
 # The credibility discount above deflates the PA the synthetic row carries, and

@@ -47,7 +47,7 @@ from pipeline_config import (
     DEFAULT_LEAGUE_RATES, LEAGUE_BIP_PROFILE,
     MLE_HITTER_FACTORS, MLE_PITCHER_FACTORS,
     MLE_PA_CREDIBILITY, MLE_DEFAULT_AGE,
-    MLE_SHRINK_PA, MLE_SHRINK_TBF,
+    MLE_SHRINK_PA, MLE_SHRINK_TBF, FOREIGN_LEVELS,
 )
 
 # League split of NON-home-run hits into 1B / 2B / 3B, used when a feed gives
@@ -220,8 +220,14 @@ def _parse_hitter(rec: dict) -> dict:
     sf_rate  = DEFAULT_LEAGUE_RATES["SF%"]
     other_rate = hbp_rate + sf_rate + 0.003   # + a small sac-bunt allowance
     pa = (ab + bb) / max(1e-9, (1.0 - other_rate)) if (ab + bb) > 0 else 0.0
-    hbp = hbp_rate * pa
-    sf  = sf_rate * pa
+    # A feed that states PA / HBP / SF (the foreign-league file does) beats the
+    # estimate: the estimate exists only because the RotoWire table omits them.
+    if _f(rec.get("pa")) > 0:
+        pa = _f(rec.get("pa"))
+    hbp = _f(rec.get("hbp")) if rec.get("hbp") not in (None, "") \
+        else hbp_rate * pa
+    sf  = _f(rec.get("sf")) if rec.get("sf") not in (None, "") \
+        else sf_rate * pa
     singles = max(0.0, h - dbl - trp - hr)
 
     return {
@@ -251,7 +257,9 @@ def _parse_pitcher(rec: dict) -> dict:
     g   = _f(rec.get("games"))
 
     tbf = 0.0
-    if kpct > 0:
+    if _f(rec.get("tbf")) > 0:        # stated (foreign-league file)
+        tbf = _f(rec.get("tbf"))
+    elif kpct > 0:
         tbf = k / kpct
     elif bbpct > 0:
         tbf = bb / bbpct
@@ -483,6 +491,11 @@ def build_synthetic_rows(feed: dict, role: str, target_year: int,
                 row = _hitter_row(mlbam, name, rec, season, age, pa_eff, tr)
             else:
                 row = _pitcher_row(mlbam, name, rec, season, age, pa_eff, tr, obs)
+            if level in FOREIGN_LEVELS:
+                # a pro, not a prospect. A real overseas league is "Foreign";
+                # an already-MLB-equivalent line (FGMLE) keeps its own label so
+                # it is not mistaken for a foreign-league record.
+                row["mle_source"] = "FGMLE" if level == "FGMLE" else "Foreign"
             rows.append(row)
             b = {"PlayerId": mlbam}
             b.update(tr["bip"])

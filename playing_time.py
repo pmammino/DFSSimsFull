@@ -261,7 +261,7 @@ def tier_report(df: pd.DataFrame, *, role: str = "hitter") -> str:
     counts = df["pt_tier"].value_counts().to_dict()
     lines = [f"  tiers: {counts}"]
     if "mle_source" in df.columns:
-        mle = df[df["mle_source"].astype(str).eq("MiLB")]
+        mle = df[df["mle_source"].astype(str).isin(["MiLB", "Foreign", "FGMLE"])]
         if len(mle):
             lines.append(f"  MLE-translated: {len(mle)} "
                          f"(all tier={sorted(set(mle['pt_tier']))})")

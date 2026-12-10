@@ -119,7 +119,7 @@ def step1b_inject_mle(hit_df: pd.DataFrame, pit_df: pd.DataFrame,
     )
     empty = (pd.DataFrame(), pd.DataFrame())
     if not MLE_ENABLE:
-        return hit_df, pit_df, empty[0], empty[1], set(), set()
+        return hit_df, pit_df, empty[0], empty[1], set(), set(), set(), set(), set(), set()
 
     print("\n" + "═" * 70)
     print("STEP 1b: Minor-league translations (MLE) for no-MLB-history players")
@@ -154,6 +154,20 @@ def step1b_inject_mle(hit_df: pd.DataFrame, pit_df: pd.DataFrame,
         if n_records:
             print(f"  Source: RotoWire minors scrape ({n_records} records)")
 
+    # Players from NPB / KBO / CPBL: not in statsapi at all, so they come from a
+    # supplied file (minors_inputs/foreign_<season>.csv). Merged in as levels of
+    # their own and tried FIRST — a player with a foreign line and a few minor-
+    # league games is a foreign pro first.
+    from data_acquisition import load_foreign_feed
+    from pipeline_config import FOREIGN_LEVELS
+    foreign = load_foreign_feed(feed_season)
+    foreign_levels = tuple(lv for lv in FOREIGN_LEVELS if lv in foreign)
+    for lv in foreign_levels:
+        feed[lv] = foreign[lv]
+    if foreign_levels:
+        n_records = _count(feed)
+    levels_used = foreign_levels + tuple(MLE_LEVELS)
+
     if n_records == 0:
         # Loud, because the consequence is invisible in the output: every
         # debut rookie and every prospect simply will not appear, and the
@@ -164,7 +178,7 @@ def step1b_inject_mle(hit_df: pd.DataFrame, pit_df: pd.DataFrame,
         print("  rookies and prospects get no baseline at all. The projection")
         print("  set will look complete while silently missing them.")
         print("  " + "!" * 66)
-        return hit_df, pit_df, empty[0], empty[1], set(), set()
+        return hit_df, pit_df, empty[0], empty[1], set(), set(), set(), set()
 
     chadwick = fetch_chadwick_lookup(force=force)
     name_idx = build_name_to_mlbam(chadwick)
@@ -178,7 +192,7 @@ def step1b_inject_mle(hit_df: pd.DataFrame, pit_df: pd.DataFrame,
     if not name_idx and not native_ids:
         print("  Chadwick lookup empty and the feed has no native ids — "
               "cannot resolve players to MLBAM; skipping MLE")
-        return hit_df, pit_df, empty[0], empty[1], set(), set()
+        return hit_df, pit_df, empty[0], empty[1], set(), set(), set(), set()
 
     hit_ids = set(pd.to_numeric(hit_df["PlayerId"], errors="coerce").dropna().astype(int))
     pit_ids = set(pd.to_numeric(pit_df["PlayerId"], errors="coerce").dropna().astype(int))
@@ -193,11 +207,11 @@ def step1b_inject_mle(hit_df: pd.DataFrame, pit_df: pd.DataFrame,
     hrows, hbip, hstats = build_synthetic_rows(
         feed, "hitter", target_year, name_idx, chadwick,
         existing_ids=hit_ids, season_offset=MLE_SEASON_OFFSET,
-        levels=MLE_LEVELS, births=births)
+        levels=levels_used, births=births)
     prows, pbip, pstats = build_synthetic_rows(
         feed, "pitcher", target_year, name_idx, chadwick,
         existing_ids=pit_ids, season_offset=MLE_SEASON_OFFSET,
-        levels=MLE_LEVELS, births=births)
+        levels=levels_used, births=births)
     if births:
         print(f"  birth years from the prospects feed: {len(births)}")
 
@@ -213,7 +227,19 @@ def step1b_inject_mle(hit_df: pd.DataFrame, pit_df: pd.DataFrame,
 
     hit_mle_ids = set(hrows["PlayerId"].astype(int)) if len(hrows) else set()
     pit_mle_ids = set(prows["PlayerId"].astype(int)) if len(prows) else set()
-    return hit_comb, pit_comb, hbip, pbip, hit_mle_ids, pit_mle_ids
+    def _foreign(rows):
+        """{PlayerId: mle_source} for the pros ("Foreign", "FGMLE")."""
+        if not len(rows) or "mle_source" not in rows.columns:
+            return {}
+        m = rows[rows["mle_source"].isin(["Foreign", "FGMLE"])]
+        return dict(zip(m["PlayerId"].astype(int), m["mle_source"]))
+
+    hit_for, pit_for = _foreign(hrows), _foreign(prows)
+    if hit_for or pit_for:
+        print(f"  Foreign-league arrivals: {len(hit_for)} hitters, "
+              f"{len(pit_for)} pitchers")
+    return hit_comb, pit_comb, hbip, pbip, hit_mle_ids, pit_mle_ids, \
+        hit_for, pit_for
 
 
 def step2_build_rate_models(hit_df: pd.DataFrame, pit_df: pd.DataFrame,
@@ -568,7 +594,8 @@ TEAM_ID_COLS = ["Pred_target_team_id", "Pred_target_team_abbr",
 PLAYING_TIME_COLS = ["pt_tier", "pt_source", "pt_position", "pt_role",
                      "pt_role_start", "pt_availability", "pt_role_source",
                      "pt_family", "pt_anchor", "pt_season_share",
-                     "pt_evidence_factor", "pt_raw", "pt_depth_rank",
+                     "pt_evidence_factor", "pt_raw", "pt_standing_raw",
+                     "pt_peak_ip", "pt_proven_ip", "pt_fg_volume", "pt_depth_rank",
                      "pt_depth_factor",
                      "pt_role_mix", "pt_role_sd",
                      "pt_games_pred", "pt_play_rate", "pt_durability",
@@ -1242,7 +1269,8 @@ def main():
     # combined frames feed the projection; the original real-only frames feed
     # model calibration / league means so the synthetic rows can't contaminate.
     (hit_comb, pit_comb, hit_mle_bip, pit_mle_bip,
-     hit_mle_ids, pit_mle_ids) = step1b_inject_mle(hit_df, pit_df, target, args.force)
+     hit_mle_ids, pit_mle_ids, hit_foreign_ids, pit_foreign_ids
+     ) = step1b_inject_mle(hit_df, pit_df, target, args.force)
 
     # Step 2
     hit_rates, pit_rates = step2_build_rate_models(
@@ -1350,10 +1378,12 @@ def main():
 
     # Flag minor-league-translated players so downstream consumers can treat
     # them as low-confidence, MLE-derived baselines.
-    h_final["mle_source"] = np.where(
-        h_final["PlayerId"].isin(hit_mle_ids), "MiLB", "")
-    p_final["mle_source"] = np.where(
-        p_final["PlayerId"].isin(pit_mle_ids), "MiLB", "")
+    # "Foreign" = an NPB / KBO / CPBL translation (a pro, not a prospect).
+    for fin, mle_ids, pros in ((h_final, hit_mle_ids, hit_foreign_ids),
+                               (p_final, pit_mle_ids, pit_foreign_ids)):
+        fin["mle_source"] = np.where(
+            fin["PlayerId"].isin(pros), fin["PlayerId"].map(pros),
+            np.where(fin["PlayerId"].isin(mle_ids), "MiLB", ""))
     if hit_mle_ids or pit_mle_ids:
         print(f"\n  MLE baselines in output: {len(hit_mle_ids)} hitters, "
               f"{len(pit_mle_ids)} pitchers")
