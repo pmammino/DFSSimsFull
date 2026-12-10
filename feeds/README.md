@@ -116,6 +116,11 @@ machinery as a minor leaguer, from a file you supply:
   from a FanGraphs export:
   `python scripts/add_foreign_players.py --fg-hitters h.csv --fg-pitchers p.csv --players "Teruaki Sato" "Hiromi Itoh" --born "Teruaki Sato=1999"`.
   Replace the `FGMLE` row with the real NPB/KBO line when you have it.
-* Seeded here: Teruaki Sato (CHC, Strong Side Platoon, FG 482 PA) and Hiromi Itoh
-  (CHC, Mid-Rotation Starter, FG 148 IP) — rebuilt from the FanGraphs line, so
-  their birth years are unset. Re-run `run_pipeline.py` to put them in the output.
+* Seeded here (FanGraphs 2026-12-04 line, `FGMLE`): overseas — Teruaki Sato, Hiromi Itoh,
+  Kaima Taira, Kona Takahashi, Tyler Austin; other players FanGraphs projects but who
+  had no baseline — Darwinzon Hernández, Riley Thompson, Jordan Groshans, Yonathan
+  Perlaza, Bryan Lavastida, Robinson Martínez. An `FGMLE` line is labelled
+  `mle_source = "FGMLE"` (a real overseas league is `"Foreign"`); both are pros, not
+  prospects. Perlaza and Lavastida have no club (free agents) and Lavastida projects
+  under 25 PA, so he has a baseline but no saved role. Birth years are unset except
+  Austin; re-run `run_pipeline.py` to put them in the output.

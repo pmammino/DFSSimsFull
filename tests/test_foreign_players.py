@@ -114,8 +114,19 @@ def test_a_foreign_arrival_with_a_real_saved_role_is_not_held_at_the_floor():
 
 
 def test_foreign_players_are_not_prospects():
-    df = pd.DataFrame({"mle_source": ["Foreign", "MiLB", ""]})
-    assert PT._prospect_mask(df).tolist() == [False, True, False]
+    df = pd.DataFrame({"mle_source": ["Foreign", "FGMLE", "MiLB", ""]})
+    assert PT._prospect_mask(df).tolist() == [False, False, True, False]
+
+
+def test_an_fgmle_line_keeps_its_own_label_and_is_an_arrival_with_a_role():
+    feed = {"FGMLE": {"hitters": [{
+        "mlbam_id": 5, "player": "B", "pa": 300, "ab": 270, "hits": 70,
+        "doubles": 12, "triples": 1, "hr": 9, "walks": 25, "strikes": 70,
+        "currentTeam": "ATL"}], "pitchers": []}}
+    rows, _, _ = M.build_synthetic_rows(
+        feed, "hitter", 2027, {}, pd.DataFrame(), set(), levels=("FGMLE",))
+    assert rows.iloc[0]["mle_source"] == "FGMLE"
+    assert PT.arriving(_frame("FGMLE", "Bench Bat", 300.0)).all()
 
 
 def test_the_seed_script_is_idempotent(tmp_path):

@@ -47,7 +47,7 @@ import role_feeds as RF  # noqa: E402
 FOREIGN_COLS = ["level", "role", "mlbam_id", "player", "team", "birth_year",
                 "games", "pa", "ab", "h", "2b", "3b", "hr", "bb", "so", "hbp",
                 "sf", "sb", "cs", "ip", "tbf", "gs", "er"]
-NOTE = "{d}: foreign-league arrival seeded from FanGraphs ({lvl})"
+NOTE = "{d}: no-baseline player seeded from FanGraphs ({lvl})"
 
 
 def _read(path: str | None) -> pd.DataFrame:
@@ -150,7 +150,7 @@ def main(argv=None) -> int:
                 (roles_h if kind == "hitter" else roles_p).append(row)
             if isinstance(r.get("Team"), str) and r["Team"].strip():
                 teams.append({"player_id": pid, "team": r["Team"].strip(),
-                              "note": f"foreign-league arrival ({a.date})"})
+                              "note": f"FanGraphs-seeded baseline ({a.date})"})
             print(f"  {r['Name']:<20} {kind:<8} id {pid}  "
                   f"{r.get('Team')}  role: {role}")
         if not found:

@@ -492,7 +492,10 @@ def build_synthetic_rows(feed: dict, role: str, target_year: int,
             else:
                 row = _pitcher_row(mlbam, name, rec, season, age, pa_eff, tr, obs)
             if level in FOREIGN_LEVELS:
-                row["mle_source"] = "Foreign"     # a pro, not a prospect
+                # a pro, not a prospect. A real overseas league is "Foreign";
+                # an already-MLB-equivalent line (FGMLE) keeps its own label so
+                # it is not mistaken for a foreign-league record.
+                row["mle_source"] = "FGMLE" if level == "FGMLE" else "Foreign"
             rows.append(row)
             b = {"PlayerId": mlbam}
             b.update(tr["bip"])

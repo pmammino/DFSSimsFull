@@ -821,10 +821,11 @@ BULLPEN_ROLE_MIN_TBF = 100.0
 # no and always will be until he does.
 ARRIVAL_SOURCE = "feed:prospect"
 # `mle_source` values for a player with no MLB history whose baseline is a
-# translation: "MiLB" (a minor leaguer) and "Foreign" (NPB / KBO / CPBL). Both
+# translation: "MiLB" (a minor leaguer), "Foreign" (NPB / KBO / CPBL) and
+# "FGMLE" (a FanGraphs MLB-equivalent line standing in for a missing record). Both
 # sit at the floor until somebody gives them a real job; only MiLB is a
 # PROSPECT (age/decay/ceiling rules), a foreign pro is not.
-TRANSLATED_SOURCES = ("MiLB", "Foreign")
+TRANSLATED_SOURCES = ("MiLB", "Foreign", "FGMLE")
 FG_ARRIVAL_MIN = 60.0     # PA / IP of saved FanGraphs volume that makes a floor player an arrival
 
 

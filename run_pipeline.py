@@ -228,10 +228,11 @@ def step1b_inject_mle(hit_df: pd.DataFrame, pit_df: pd.DataFrame,
     hit_mle_ids = set(hrows["PlayerId"].astype(int)) if len(hrows) else set()
     pit_mle_ids = set(prows["PlayerId"].astype(int)) if len(prows) else set()
     def _foreign(rows):
+        """{PlayerId: mle_source} for the pros ("Foreign", "FGMLE")."""
         if not len(rows) or "mle_source" not in rows.columns:
-            return set()
-        return set(rows.loc[rows["mle_source"].eq("Foreign"),
-                            "PlayerId"].astype(int))
+            return {}
+        m = rows[rows["mle_source"].isin(["Foreign", "FGMLE"])]
+        return dict(zip(m["PlayerId"].astype(int), m["mle_source"]))
 
     hit_for, pit_for = _foreign(hrows), _foreign(prows)
     if hit_for or pit_for:
@@ -1378,12 +1379,11 @@ def main():
     # Flag minor-league-translated players so downstream consumers can treat
     # them as low-confidence, MLE-derived baselines.
     # "Foreign" = an NPB / KBO / CPBL translation (a pro, not a prospect).
-    h_final["mle_source"] = np.where(
-        h_final["PlayerId"].isin(hit_foreign_ids), "Foreign",
-        np.where(h_final["PlayerId"].isin(hit_mle_ids), "MiLB", ""))
-    p_final["mle_source"] = np.where(
-        p_final["PlayerId"].isin(pit_foreign_ids), "Foreign",
-        np.where(p_final["PlayerId"].isin(pit_mle_ids), "MiLB", ""))
+    for fin, mle_ids, pros in ((h_final, hit_mle_ids, hit_foreign_ids),
+                               (p_final, pit_mle_ids, pit_foreign_ids)):
+        fin["mle_source"] = np.where(
+            fin["PlayerId"].isin(pros), fin["PlayerId"].map(pros),
+            np.where(fin["PlayerId"].isin(mle_ids), "MiLB", ""))
     if hit_mle_ids or pit_mle_ids:
         print(f"\n  MLE baselines in output: {len(hit_mle_ids)} hitters, "
               f"{len(pit_mle_ids)} pitchers")
