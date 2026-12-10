@@ -22614,6 +22614,21 @@
    "player_id": 808955,
    "team": "CHC",
    "note": "foreign-league arrival (2026-12-10)"
+  },
+  {
+   "player_id": 838343,
+   "team": "TOR",
+   "note": "foreign-league arrival (2026-12-10)"
+  },
+  {
+   "player_id": 678537,
+   "team": "ARI",
+   "note": "foreign-league arrival (2026-12-10)"
+  },
+  {
+   "player_id": 592122,
+   "team": "CHC",
+   "note": "foreign-league arrival (2026-12-10)"
   }
  ],
  "reserves": []

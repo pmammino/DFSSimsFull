@@ -1072,3 +1072,4 @@ PlayerId,Name,Role,Role Mix,Role Start,FG Volume,Note
 836582,Luis Hernández,Depth (no MLB PA),Depth (no MLB PA):1,Opening Day,1.0,2026-12-04: RotoWire feeds + FanGraphs usage (weight 0.95)
 840371,Tyson LeBlanc,Depth (no MLB PA),Depth (no MLB PA):1,Opening Day,,2026-12-04: RotoWire feeds + FanGraphs usage (weight 0.95)
 831664,Teruaki Sato,Strong Side Platoon,Strong Side Platoon:0.95|Bench Bat:0.05,Opening Day,482.0,2026-12-10: foreign-league arrival seeded from FanGraphs (FGMLE)
+592122,Tyler Austin,Injury Replacement / 26th Man,Injury Replacement / 26th Man:0.95|Depth (no MLB PA):0.05,Opening Day,65.8,2026-12-10: foreign-league arrival seeded from FanGraphs (FGMLE)
