@@ -1113,3 +1113,4 @@ PlayerId,Name,Role,Role Mix,Role Start,FG Volume,Note
 835054,Cale Wetwiska,Depth (no MLB IP),Depth (no MLB IP):1,Opening Day,1.0,2026-12-04: RotoWire feeds + FanGraphs usage (weight 0.95)
 835375,Jacob Johnson,Depth (no MLB IP),Depth (no MLB IP):1,Opening Day,1.0,2026-12-04: RotoWire feeds + FanGraphs usage (weight 0.95)
 837227,Tatsuya Imai,End-of-Rotation Starter (SP4-5),End-of-Rotation Starter (SP4-5):0.95|Swing Arm / Long Relief:0.03|Middle Relief:0.02,Opening Day,115.3,2026-12-04: RotoWire feeds + FanGraphs usage (weight 0.95)
+808955,Hiromi Itoh,Mid-Rotation Starter (SP2-3),Mid-Rotation Starter (SP2-3):0.95|End-of-Rotation Starter (SP4-5):0.05,Opening Day,147.7,2026-12-10: foreign-league arrival seeded from FanGraphs (FGMLE)

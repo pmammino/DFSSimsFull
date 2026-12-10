@@ -164,6 +164,90 @@ MINORS_SPORT_IDS = {
 }
 
 
+# Columns of minors_inputs/foreign_<season>.csv (case-insensitive). One row per
+# player-season. `level` is NPB / KBO / CPBL (or FGMLE for a line that is already
+# an MLB-equivalent projection), `role` is hitter / pitcher, `mlbam_id` is the
+# MLBAM id (required), and `team` is the MLB club that signed him (an
+# abbreviation or full name). Everything else is the season's counting line
+# (`ip` in DECIMAL innings, 147.667 = 147 and two outs); blanks are fine, `pa` / `tbf` are optional and estimated from the rest when
+# absent, and `birth_year` stops him being aged as if 24.
+FOREIGN_HITTER_COLS = {
+    "games": "games", "pa": "pa", "ab": "ab", "h": "hits", "2b": "doubles",
+    "3b": "triples", "hr": "hr", "bb": "walks", "so": "strikes", "hbp": "hbp",
+    "sf": "sf", "sb": "steals", "cs": "caught", "r": "runs", "rbi": "rbi"}
+FOREIGN_PITCHER_COLS = {
+    "games": "games", "gs": "gs", "ip": "ip", "tbf": "tbf", "h": "h",
+    "hr": "hr", "bb": "bb", "so": "k", "er": "er"}
+
+
+def load_foreign_feed(season: int, path: str | Path | None = None) -> dict:
+    """Stat lines for players arriving from NPB / KBO / CPBL, in MLE feed shape.
+
+    Returns ``{level: {"hitters": [...], "pitchers": [...]}}`` — the same shape
+    `fetch_minors_statsapi` returns, with a native `mlbam_id` on every record, so
+    `mle_translations.build_synthetic_rows` consumes it unchanged. A missing file
+    is not an error (returns {}): the feature is opt-in per refresh. A row with
+    no usable id, an unknown level or no playing time is skipped and counted.
+    """
+    from pipeline_config import FOREIGN_LEVELS, FOREIGN_LOCAL_FEED
+    p = Path(path) if path else Path(
+        str(FOREIGN_LOCAL_FEED).replace("<season>", str(season)))
+    if not p.exists():
+        return {}
+    try:
+        df = pd.read_csv(p, encoding="utf-8-sig")
+    except Exception as e:
+        print(f"  foreign feed {p.name} unreadable ({type(e).__name__}: {e})")
+        return {}
+    df.columns = [str(c).strip().lower() for c in df.columns]
+    if not {"level", "role", "mlbam_id"} <= set(df.columns):
+        print(f"  foreign feed {p.name}: needs level, role, mlbam_id; ignored")
+        return {}
+    out: dict = {}
+    skipped = 0
+    for _, row in df.iterrows():
+        level = str(row.get("level", "")).strip().upper()
+        role = str(row.get("role", "")).strip().lower()
+        mid = pd.to_numeric(row.get("mlbam_id"), errors="coerce")
+        if level not in FOREIGN_LEVELS or role not in ("hitter", "pitcher") \
+                or pd.isna(mid):
+            skipped += 1
+            continue
+        cols = FOREIGN_HITTER_COLS if role == "hitter" else FOREIGN_PITCHER_COLS
+        rec = {"mlbam_id": int(mid), "player": str(row.get("player", "")).strip()}
+        for src, dst in cols.items():
+            v = pd.to_numeric(row.get(src), errors="coerce")
+            if pd.isna(v):
+                continue
+            if src == "ip":
+                # The file carries DECIMAL innings (147.667); the MLE parser
+                # reads baseball notation (147.2 = 147 and two outs).
+                whole = int(v)
+                rec[dst] = f"{whole}.{min(2, int(round((v - whole) * 3)))}"
+            else:
+                rec[dst] = float(v)
+        team = row.get("team")
+        if isinstance(team, str) and team.strip():
+            rec["currentTeam"] = team.strip()
+        by = pd.to_numeric(row.get("birth_year"), errors="coerce")
+        if not pd.isna(by):
+            rec["birth_year"] = int(by)
+        # a record with no playing time says nothing
+        vol = (rec.get("pa") or rec.get("ab") or 0.0) if role == "hitter" \
+            else (rec.get("tbf") or rec.get("k") or rec.get("bb") or 0.0)
+        if role == "pitcher" and not vol:
+            vol = 1.0 if rec.get("ip") not in (None, "", "0.0") else 0.0
+        if not vol:
+            skipped += 1
+            continue
+        out.setdefault(level, {"hitters": [], "pitchers": []})[
+            "hitters" if role == "hitter" else "pitchers"].append(rec)
+    n = sum(len(v["hitters"]) + len(v["pitchers"]) for v in out.values())
+    print(f"  foreign feed {p.name}: {n} player-seasons"
+          + (f" ({skipped} rows skipped)" if skipped else ""))
+    return out
+
+
 def fetch_minors_statsapi(season: int, levels: tuple[str, ...] = ("AAA", "AA"),
                           force: bool = False) -> dict:
     """Minor-league stat tables from statsapi, in the feed shape MLE parses.

@@ -820,6 +820,11 @@ BULLPEN_ROLE_MIN_TBF = 100.0
 # real major-league evidence and for a man who has not debuted the answer is
 # no and always will be until he does.
 ARRIVAL_SOURCE = "feed:prospect"
+# `mle_source` values for a player with no MLB history whose baseline is a
+# translation: "MiLB" (a minor leaguer) and "Foreign" (NPB / KBO / CPBL). Both
+# sit at the floor until somebody gives them a real job; only MiLB is a
+# PROSPECT (age/decay/ceiling rules), a foreign pro is not.
+TRANSLATED_SOURCES = ("MiLB", "Foreign")
 FG_ARRIVAL_MIN = 60.0     # PA / IP of saved FanGraphs volume that makes a floor player an arrival
 
 
@@ -849,7 +854,8 @@ def arriving(players: pd.DataFrame) -> pd.Series:
         floor = players["pt_tier"].astype(str) == TIER_FLOOR
         real = ~players["pt_role"].astype(str).map(is_depth_role)
         saved = ((src == "override") & floor & real
-                 & players["mle_source"].astype(str).str.strip().eq("MiLB"))
+                 & players["mle_source"].astype(str).str.strip()
+                 .isin(TRANSLATED_SOURCES))
         # ...and anyone at the floor with a saved real role and a FanGraphs
         # projection of real volume, MiLB translation or not: Cody Ponce (146
         # IP, back from Korea with no MLB record), River Ryan, Jake Bloss.
@@ -1811,7 +1817,7 @@ def project_playing_time(players: pd.DataFrame, kind: str, *,
         # A pitcher with a real record whose job is a real job is a major
         # leaguer coming back, whatever the last two seasons say. Only the
         # floor tier, only a non-translated player, only a non-depth role.
-        mle = (out["mle_source"].astype(str).str.strip().isin(["MiLB"])
+        mle = (out["mle_source"].astype(str).str.strip().isin(TRANSLATED_SOURCES)
                if "mle_source" in out.columns
                else pd.Series(False, index=out.index))
         real_job = ~out["pt_role"].astype(str).map(is_depth_role)

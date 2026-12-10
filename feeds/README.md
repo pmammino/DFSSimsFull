@@ -84,3 +84,38 @@ Two things to know, both of which cost real accuracy when missed:
 The snapshot committed here is from 2026-09-30 and is what
 `tests/test_role_feeds.py` measures against. Delete the directory, or pass
 `feed_dir=None`, and the playing-time model falls back to its heuristic roles.
+
+## Foreign-league arrivals (NPB / KBO / CPBL)
+
+A player who comes over from Japan, Korea or Taiwan has no MLB history and no
+statsapi minor-league line, so he used to have no baseline and no row in the
+output (Teruaki Sato, Hiromi Itoh). They are now translated by the same MLE
+machinery as a minor leaguer, from a file you supply:
+`minors_inputs/foreign_<season>.csv` (season = target year − 1).
+
+| column | meaning |
+|---|---|
+| `level` | `NPB`, `KBO`, `CPBL`, or `FGMLE` (a line that is already an MLB-equivalent projection) |
+| `role` | `hitter` or `pitcher` |
+| `mlbam_id` | MLBAM id (required) |
+| `player`, `team`, `birth_year` | name; the MLB club that signed him; birth year (else he is aged as 24) |
+| hitters | `games pa ab h 2b 3b hr bb so hbp sf sb cs` (`pa` optional, estimated if blank) |
+| pitchers | `games gs ip tbf h hr bb so er` — `ip` in DECIMAL innings (147.667) |
+
+* The league factors and credibility are in `pipeline_config.py`
+  (`MLE_*_FACTORS["NPB"|"KBO"|"CPBL"]`, `MLE_PA_CREDIBILITY`). They are
+  **assumptions** — starting points, not fitted to players who actually crossed
+  over. KBO is discounted harder than NPB.
+* They enter `mle_source = "Foreign"` (a pro, not a prospect: no prospect decay
+  or ceiling). Like any translated player they sit at the playing-time floor
+  until a saved role (or a FanGraphs volume ≥ 60) gives them a job.
+* A player who already has MLB history is skipped by design — he is projected
+  from his MLB record.
+* `scripts/add_foreign_players.py` seeds all three pieces (the foreign file, a
+  saved role + `FG Volume`, and the club in `team_assignments`) for named players
+  from a FanGraphs export:
+  `python scripts/add_foreign_players.py --fg-hitters h.csv --fg-pitchers p.csv --players "Teruaki Sato" "Hiromi Itoh" --born "Teruaki Sato=1999"`.
+  Replace the `FGMLE` row with the real NPB/KBO line when you have it.
+* Seeded here: Teruaki Sato (CHC, Strong Side Platoon, FG 482 PA) and Hiromi Itoh
+  (CHC, Mid-Rotation Starter, FG 148 IP) — rebuilt from the FanGraphs line, so
+  their birth years are unset. Re-run `run_pipeline.py` to put them in the output.
