@@ -90,6 +90,17 @@ def test_a_player_with_mlb_history_is_left_to_his_mlb_record(feed):
     assert stats["skipped_existing"] == 1 and rows.empty
 
 
+def test_a_seeded_fgmle_line_is_not_skipped_for_old_mlb_history():
+    ln = {"mlbam_id": 900002, "player": "Old Cup", "team": "ATL", "games": 12,
+          "pa": 50, "ab": 45, "h": 10, "2b": 2, "3b": 0, "hr": 1, "bb": 3,
+          "so": 10, "hbp": 0, "sf": 0, "sb": 0, "cs": 0}
+    feed = {"FGMLE": {"hitters": [ln], "pitchers": []}}
+    chad = pd.DataFrame(columns=["key_mlbam", "birth_year"])
+    rows, _, stats = M.build_synthetic_rows(
+        feed, "hitter", 2027, {}, chad, {900002}, levels=("FGMLE",))
+    assert stats["skipped_existing"] == 0 and len(rows) == 1
+
+
 def test_minor_leaguers_keep_their_label():
     feed = {"AAA": {"hitters": [{
         "mlbam_id": 1, "player": "A", "ab": 300, "walks": 30, "strikes": 70,

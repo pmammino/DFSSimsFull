@@ -465,7 +465,11 @@ def build_synthetic_rows(feed: dict, role: str, target_year: int,
                 stats["skipped_unresolved"] += 1
                 continue
             stats["matched"] += 1
-            if mlbam in existing_ids:
+            # An explicitly seeded FGMLE line is a statement that this player
+            # has NO usable baseline (it is how a player with only an old,
+            # tiny MLB cup gets projected at all), so it is exempt from the
+            # "already has MLB history" skip that protects real prospects.
+            if mlbam in existing_ids and level != "FGMLE":
                 stats["skipped_existing"] += 1
                 continue
             if mlbam in seen_ids:
