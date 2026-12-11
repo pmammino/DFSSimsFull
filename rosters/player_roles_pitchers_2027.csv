@@ -196,7 +196,7 @@ PlayerId,Name,Role,Role Mix,Role Start,FG Volume,Note
 624522,Keegan Thompson,Bullpen Depth Arm,Bullpen Depth Arm:0.85|Middle Relief:0.15,Opening Day,1.0,2026-12-04: RotoWire feeds + FanGraphs usage (weight 0.95)
 625643,Reynaldo López,Middle Relief,Middle Relief:0.95|End-of-Rotation Starter (SP4-5):0.025|Mid-Rotation Starter (SP2-3):0.025,Opening Day,72.2,2026-12-04: RotoWire feeds + FanGraphs usage (weight 0.95)
 628317,Kenta Maeda,Bullpen Depth Arm,Bullpen Depth Arm:0.85|Middle Relief:0.15,Opening Day,1.0,2026-12-04: RotoWire feeds + FanGraphs usage (weight 0.95)
-628452,Raisel Iglesias,Middle Relief,Middle Relief:0.95|Bullpen Depth Arm:0.05,Opening Day,63.0,2026-12-04: RotoWire feeds + FanGraphs usage (weight 0.95)
+628452,Raisel Iglesias,Closer,Closer:0.75|Late Inning RP (Setup):0.25,Opening Day,63.0,"2026-12-11: Iglesias: unsigned, expected to close wherever he lands; set his team when he signs (until then he splits ATL saves with Suarez)"
 640448,Kyle Finnegan,Middle Relief,Middle Relief:0.9575|Late Inning RP (Setup):0.0425,Opening Day,58.0,2026-12-04: RotoWire feeds + FanGraphs usage (weight 0.95)
 640451,Hunter Harvey,Bullpen Depth Arm,Bullpen Depth Arm:0.85|Middle Relief:0.15,Opening Day,38.0,2026-12-04: RotoWire feeds + FanGraphs usage (weight 0.95)
 640454,Matt Krook,Bullpen Depth Arm,Bullpen Depth Arm:0.85|Middle Relief:0.15,Opening Day,1.0,2026-12-04: RotoWire feeds + FanGraphs usage (weight 0.95)
@@ -228,7 +228,7 @@ PlayerId,Name,Role,Role Mix,Role Start,FG Volume,Note
 642100,Gabe Speier,Middle Relief,Middle Relief:0.9575|Late Inning RP (Setup):0.0425,Opening Day,56.0,2026-12-04: RotoWire feeds + FanGraphs usage (weight 0.95)
 642121,Cole Sulser,Middle Relief,Middle Relief:0.6|Bullpen Depth Arm:0.4,Opening Day,49.0,2026-12-04: RotoWire feeds + FanGraphs usage (weight 0.95)
 642152,Lou Trivino III,Bullpen Depth Arm,Bullpen Depth Arm:0.85|Middle Relief:0.15,Opening Day,26.0,2026-12-04: RotoWire feeds + FanGraphs usage (weight 0.95)
-642207,Devin Williams,Closer,Closer:0.85|Late Inning RP (Setup):0.15,Opening Day,62.0,2026-12-04: RotoWire feeds + FanGraphs usage (weight 0.95)
+642207,Devin Williams,Closer,Closer:0.70|Late Inning RP (Setup):0.30,Opening Day,62.0,"2026-12-11: Williams: shaky 2026 (1.66 WHIP, shoulder), Senga closed in his absence"
 642216,Allan Winans,Bullpen Depth Arm,Bullpen Depth Arm:0.85|Middle Relief:0.15,Opening Day,1.0,2026-12-04: RotoWire feeds + FanGraphs usage (weight 0.95)
 642232,Ryan Yarbrough,Middle Relief,Middle Relief:0.95|Bullpen Depth Arm:0.05,Opening Day,52.0,2026-12-04: RotoWire feeds + FanGraphs usage (weight 0.95)
 642239,Rob Zastryzny,Bullpen Depth Arm,Bullpen Depth Arm:0.85|Middle Relief:0.15,Opening Day,1.0,2026-12-04: RotoWire feeds + FanGraphs usage (weight 0.95)
@@ -331,7 +331,7 @@ PlayerId,Name,Role,Role Mix,Role Start,FG Volume,Note
 663465,Kolby Allard,Bullpen Depth Arm,Bullpen Depth Arm:0.85|Middle Relief:0.15,Opening Day,1.0,2026-12-04: RotoWire feeds + FanGraphs usage (weight 0.95)
 663474,Triston McKenzie,Bullpen Depth Arm,Bullpen Depth Arm:0.85|Middle Relief:0.15,Opening Day,1.0,2026-12-04: RotoWire feeds + FanGraphs usage (weight 0.95)
 663485,Cole Sands,Bullpen Depth Arm,Bullpen Depth Arm:0.85|Middle Relief:0.15,Opening Day,33.0,2026-12-04: RotoWire feeds + FanGraphs usage (weight 0.95)
-663542,Bryan Hudson,Closer,Closer:0.85|Late Inning RP (Setup):0.15,Opening Day,66.0,2026-12-04: RotoWire feeds + FanGraphs usage (weight 0.95)
+663542,Bryan Hudson,Closer,Closer:0.55|Late Inning RP (Setup):0.45,Opening Day,66.0,2026-12-11: Hudson: CWS closer by committee (Taylor/Hudson/H. Smith); FG 16 SV
 663546,Sean Hjelle,Bullpen Depth Arm,Bullpen Depth Arm:0.85|Middle Relief:0.15,Opening Day,1.0,2026-12-04: RotoWire feeds + FanGraphs usage (weight 0.95)
 663554,Casey Mize,End-of-Rotation Starter (SP4-5),End-of-Rotation Starter (SP4-5):0.95|Swing Arm / Long Relief:0.05,Opening Day,139.8,2026-12-04: RotoWire feeds + FanGraphs usage (weight 0.95)
 663556,Shane McClanahan,Mid-Rotation Starter (SP2-3),End-of-Rotation Starter (SP4-5):0.5|Mid-Rotation Starter (SP2-3):0.5,Opening Day,140.1,2026-12-04: RotoWire feeds + FanGraphs usage (weight 0.95)
@@ -352,7 +352,7 @@ PlayerId,Name,Role,Role Mix,Role Start,FG Volume,Note
 663776,Patrick Sandoval,Mid-Rotation Starter (SP2-3),Mid-Rotation Starter (SP2-3):0.95|End-of-Rotation Starter (SP4-5):0.05,Opening Day,142.1,2026-12-04: RotoWire feeds + FanGraphs usage (weight 0.95)
 663795,Justin Hagenman,Bullpen Depth Arm,Bullpen Depth Arm:0.95|End-of-Rotation Starter (SP4-5):0.025|Swing Arm / Long Relief:0.025,Opening Day,12.0,2026-12-04: RotoWire feeds + FanGraphs usage (weight 0.95)
 663804,Jackson Kowar,Bullpen Depth Arm,Bullpen Depth Arm:0.85|Middle Relief:0.15,Opening Day,1.0,2026-12-04: RotoWire feeds + FanGraphs usage (weight 0.95)
-663855,Jordan Hicks,Late Inning RP (Setup),Late Inning RP (Setup):0.85|Middle Relief:0.15,Opening Day,60.0,2026-12-04: RotoWire feeds + FanGraphs usage (weight 0.95)
+663855,Jordan Hicks,Late Inning RP (Setup),Closer:0.25|Late Inning RP (Setup):0.60|Middle Relief:0.15,Opening Day,60.0,2026-12-11: Hicks: CWS save committee behind Hudson
 663878,Nate Pearson,Middle Relief,Middle Relief:0.95|Closer:0.0425|Late Inning RP (Setup):0.0075,Opening Day,56.0,2026-12-04: RotoWire feeds + FanGraphs usage (weight 0.95)
 663893,Brendon Little,Bullpen Depth Arm,Bullpen Depth Arm:0.9575|Middle Relief:0.0425,Opening Day,40.0,2026-12-04: RotoWire feeds + FanGraphs usage (weight 0.95)
 663897,Luke Williams,Bullpen Depth Arm,Bullpen Depth Arm:1,Opening Day,,2026-12-04: RotoWire feeds + FanGraphs usage (weight 0.95)
@@ -520,7 +520,7 @@ PlayerId,Name,Role,Role Mix,Role Start,FG Volume,Note
 672782,Yoendrys Gómez,Late Inning RP (Setup),Late Inning RP (Setup):0.9575|Closer:0.0425,Opening Day,64.0,2026-12-04: RotoWire feeds + FanGraphs usage (weight 0.95)
 672841,Carlos Vargas,Middle Relief,Middle Relief:0.6|Bullpen Depth Arm:0.4,Opening Day,46.0,2026-12-04: RotoWire feeds + FanGraphs usage (weight 0.95)
 672860,Prelander Berroa,Bullpen Depth Arm,Bullpen Depth Arm:0.5|Depth (no MLB IP):0.5,Opening Day,20.0,2026-12-04: RotoWire feeds + FanGraphs usage (weight 0.95)
-673380,Dedniel Núñez,Late Inning RP (Setup),Late Inning RP (Setup):0.6|Middle Relief:0.4,Opening Day,61.0,2026-12-04: RotoWire feeds + FanGraphs usage (weight 0.95)
+673380,Dedniel Núñez,Late Inning RP (Setup),Closer:0.20|Late Inning RP (Setup):0.50|Middle Relief:0.30,Opening Day,61.0,2026-12-11: Núñez: NYM save fallback behind a shaky Williams
 673513,Yuki Matsui,Middle Relief,Middle Relief:0.85|Bullpen Depth Arm:0.15,Opening Day,56.0,2026-12-04: RotoWire feeds + FanGraphs usage (weight 0.95)
 673540,Kodai Senga,Swing Arm / Long Relief,Swing Arm / Long Relief:0.95|Late Inning RP (Setup):0.0425|Middle Relief:0.0075,Opening Day,103.5,2026-12-04: RotoWire feeds + FanGraphs usage (weight 0.95)
 673662,Robinson Ortiz,Bullpen Depth Arm,Bullpen Depth Arm:0.95|Depth (no MLB IP):0.05,Opening Day,22.0,2026-12-04: RotoWire feeds + FanGraphs usage (weight 0.95)
@@ -561,7 +561,7 @@ PlayerId,Name,Role,Role Mix,Role Start,FG Volume,Note
 676477,Garrett Whitlock,Middle Relief,Middle Relief:0.975|Late Inning RP (Setup):0.025,Opening Day,64.0,2026-12-04: RotoWire feeds + FanGraphs usage (weight 0.95)
 676508,Ben Casparius,Bullpen Depth Arm,Bullpen Depth Arm:0.85|Middle Relief:0.15,Opening Day,1.0,2026-12-04: RotoWire feeds + FanGraphs usage (weight 0.95)
 676510,Nolan Hoffman,Bullpen Depth Arm,Bullpen Depth Arm:0.95|Swing Arm / Long Relief:0.03|Middle Relief:0.02,Opening Day,30.0,2026-12-04: RotoWire feeds + FanGraphs usage (weight 0.95)
-676534,Calvin Faucher,Closer,Closer:0.85|Late Inning RP (Setup):0.15,Opening Day,66.0,2026-12-04: RotoWire feeds + FanGraphs usage (weight 0.95)
+676534,Calvin Faucher,Closer,Closer:0.60|Late Inning RP (Setup):0.40,Opening Day,66.0,"2026-12-11: Faucher: interim MIA closer, Vodnik/Ekness in the picture; FG 17 SV"
 676568,Ricky Vanasco,Bullpen Depth Arm,Bullpen Depth Arm:0.85|Middle Relief:0.15,Opening Day,1.0,2026-12-04: RotoWire feeds + FanGraphs usage (weight 0.95)
 676571,PJ Poulin,Bullpen Depth Arm,Bullpen Depth Arm:0.85|Middle Relief:0.15,Opening Day,1.0,2026-12-04: RotoWire feeds + FanGraphs usage (weight 0.95)
 676604,Tyler Zuber,Bullpen Depth Arm,Bullpen Depth Arm:0.85|Middle Relief:0.15,Opening Day,1.0,2026-12-04: RotoWire feeds + FanGraphs usage (weight 0.95)
@@ -607,7 +607,7 @@ PlayerId,Name,Role,Role Mix,Role Start,FG Volume,Note
 678394,Brayan Bello,Mid-Rotation Starter (SP2-3),Mid-Rotation Starter (SP2-3):0.95|End-of-Rotation Starter (SP4-5):0.025|Swing Arm / Long Relief:0.025,Opening Day,148.8,2026-12-04: RotoWire feeds + FanGraphs usage (weight 0.95)
 678495,Randy Rodríguez,Late Inning RP (Setup),Late Inning RP (Setup):0.975|Closer:0.025,Opening Day,58.0,2026-12-04: RotoWire feeds + FanGraphs usage (weight 0.95)
 678606,José A. Ferrer,Late Inning RP (Setup),Late Inning RP (Setup):0.95|Middle Relief:0.05,Opening Day,64.0,2026-12-04: RotoWire feeds + FanGraphs usage (weight 0.95)
-678692,Ronny Henriquez,Late Inning RP (Setup),Late Inning RP (Setup):0.5|Middle Relief:0.5,Opening Day,59.0,2026-12-04: RotoWire feeds + FanGraphs usage (weight 0.95)
+678692,Ronny Henriquez,Late Inning RP (Setup),Closer:0.20|Late Inning RP (Setup):0.45|Middle Relief:0.35,Opening Day,59.0,2026-12-11: Henriquez: MIA save committee behind Faucher
 678738,Juan Sanchez,Depth (no MLB IP),Depth (no MLB IP):1,Opening Day,1.0,2026-12-04: RotoWire feeds + FanGraphs usage (weight 0.95)
 678821,Luis Peralta,Bullpen Depth Arm,Bullpen Depth Arm:0.85|Middle Relief:0.15,Opening Day,1.0,2026-12-04: RotoWire feeds + FanGraphs usage (weight 0.95)
 678868,Eddy Yean,Bullpen Depth Arm,Bullpen Depth Arm:0.85|Middle Relief:0.15,Opening Day,12.0,2026-12-04: RotoWire feeds + FanGraphs usage (weight 0.95)
@@ -635,7 +635,7 @@ PlayerId,Name,Role,Role Mix,Role Start,FG Volume,Note
 680742,Jonathan Bowlan,Middle Relief,Middle Relief:0.9575|Late Inning RP (Setup):0.0425,Opening Day,60.0,2026-12-04: RotoWire feeds + FanGraphs usage (weight 0.95)
 680744,Ty Madden,Bullpen Depth Arm,Bullpen Depth Arm:0.85|Middle Relief:0.15,Opening Day,28.0,2026-12-04: RotoWire feeds + FanGraphs usage (weight 0.95)
 680755,Braydon Fisher,Middle Relief,Middle Relief:0.9575|Late Inning RP (Setup):0.0425,Opening Day,64.0,2026-12-04: RotoWire feeds + FanGraphs usage (weight 0.95)
-680767,Victor Vodnik,Middle Relief,Middle Relief:0.85|Bullpen Depth Arm:0.15,Opening Day,61.0,2026-12-04: RotoWire feeds + FanGraphs usage (weight 0.95)
+680767,Victor Vodnik,Middle Relief,Closer:0.10|Late Inning RP (Setup):0.30|Middle Relief:0.45|Bullpen Depth Arm:0.15,Opening Day,61.0,2026-12-11: Vodnik: MIA save committee behind Faucher
 680802,Ryan Weiss,Innings-Limited Starter,Innings-Limited Starter:0.95|End-of-Rotation Starter (SP4-5):0.025|Swing Arm / Long Relief:0.025,Opening Day,54.4,2026-12-04: RotoWire feeds + FanGraphs usage (weight 0.95)
 680880,Grant Holman,Bullpen Depth Arm,Bullpen Depth Arm:0.85|Middle Relief:0.15,Opening Day,24.0,2026-12-04: RotoWire feeds + FanGraphs usage (weight 0.95)
 680885,Spencer Schwellenbach,Innings-Limited Starter,Innings-Limited Starter:0.95|Bullpen Depth Arm:0.05,Opening Day,75.8,2026-12-04: RotoWire feeds + FanGraphs usage (weight 0.95)
@@ -892,7 +892,7 @@ PlayerId,Name,Role,Role Mix,Role Start,FG Volume,Note
 696070,Kendry Rojas,Bullpen Depth Arm,Bullpen Depth Arm:0.85|Middle Relief:0.15,Opening Day,41.7,2026-12-04: RotoWire feeds + FanGraphs usage (weight 0.95)
 696131,Mason Black,Bullpen Depth Arm,Bullpen Depth Arm:0.85|Middle Relief:0.15,Opening Day,1.0,2026-12-04: RotoWire feeds + FanGraphs usage (weight 0.95)
 696136,Jordan Wicks,Bullpen Depth Arm,Bullpen Depth Arm:0.85|Middle Relief:0.15,Opening Day,23.8,2026-12-04: RotoWire feeds + FanGraphs usage (weight 0.95)
-696146,Hagen Smith,Late Inning RP (Setup),Late Inning RP (Setup):0.85|Middle Relief:0.15,Opening Day,81.3,2026-12-04: RotoWire feeds + FanGraphs usage (weight 0.95)
+696146,Hagen Smith,Late Inning RP (Setup),Closer:0.20|Late Inning RP (Setup):0.65|Middle Relief:0.15,Opening Day,81.3,2026-12-11: H. Smith: CWS save committee behind Hudson
 696147,Sam Bachman,Middle Relief,Middle Relief:0.97|Late Inning RP (Setup):0.03,Opening Day,53.0,2026-12-04: RotoWire feeds + FanGraphs usage (weight 0.95)
 696149,Bubba Chandler,Mid-Rotation Starter (SP2-3),End-of-Rotation Starter (SP4-5):0.5|Mid-Rotation Starter (SP2-3):0.5,Opening Day,147.8,2026-12-04: RotoWire feeds + FanGraphs usage (weight 0.95)
 696270,Ryan Johnson,End-of-Rotation Starter (SP4-5),End-of-Rotation Starter (SP4-5):0.95|Middle Relief:0.025|Swing Arm / Long Relief:0.025,Opening Day,124.2,2026-12-04: RotoWire feeds + FanGraphs usage (weight 0.95)

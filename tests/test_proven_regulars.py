@@ -143,3 +143,24 @@ def test_games_follow_the_players_own_rate_and_volume():
     assert f(660, 4.51) < 660 / 4.22 - 5           # Crow-Armstrong: ~150, not 156
     assert f(660, 4.51) < f(660, 3.9)              # more PA a game, fewer games
     assert f(150, 3.0) > 150 / 4.22 - 1            # a part-timer is no longer short-changed
+
+
+def test_closers_stay_within_the_flex_band_whatever_the_club_closure_does():
+    # A thick staff (raw well over budget) and a thin one must barely move a
+    # closer: his ~65 innings are a property of the job, not the club.
+    for scale in (0.6, 1.0, 1.5):
+        n = 20
+        raw = np.array([66.0] + [150.0 * scale] * 5 + [60.0 * scale] * (n - 6))
+        hard = np.zeros(n, dtype=bool)
+        soft = np.array([False] + [True] * 5 + [False] * (n - 6))
+        lev = np.array([True] + [False] * (n - 1))
+        out = M._close_pitchers(raw, hard, soft, M.TEAM_IP_BUDGET, M.PT_MAX_IP,
+                                leverage=lev)
+        lo, hi = 66.0 * (1 - M.LEVERAGE_FLEX), 66.0 * (1 + M.LEVERAGE_FLEX)
+        assert lo - 1e-6 <= out[0] <= hi + 1e-6
+        assert abs(out.sum() - M.TEAM_IP_BUDGET) < 1e-6
+
+
+def test_high_leverage_roles_are_named_in_the_closure_guard():
+    assert set(M.HIGH_LEVERAGE_ROLES) == {"Closer", "Late Inning RP (Setup)"}
+    assert M.PROTECT_HIGH_LEVERAGE

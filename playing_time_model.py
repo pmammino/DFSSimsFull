@@ -1481,13 +1481,42 @@ PROTECT_CAP_IP = 205.0
 MAX_UPSCALE_IP = float("inf")  # likewise for innings
 SOFT_SCALE_IP = 0.90
 PROTECT_MAX_SHARE_IP = 0.70
+PROTECT_HIGH_LEVERAGE = True
+HIGH_LEVERAGE_ROLES = ("Closer", "Late Inning RP (Setup)")
+
+
+LEVERAGE_FLEX = 0.08   # how far a closer/setup man's innings follow his club's scale
 
 
 def _close_pitchers(raw: np.ndarray, hard: np.ndarray, soft: np.ndarray,
-                    target: float, ceiling: float) -> np.ndarray:
+                    target: float, ceiling: float,
+                    leverage: np.ndarray | None = None) -> np.ndarray:
     raw = np.asarray(raw, dtype=float)
     if raw.size < FULL_ROSTER_MIN:
         return _close_one_team(raw, target, ceiling)
+    if leverage is not None and np.any(leverage):
+        # Two passes. First hold the closers/setup men at raw and let the
+        # rest of the staff absorb the club's error; the scale that implies
+        # for the rest says whether the club is thick or thin. The held arms
+        # then follow it, but only within +/-LEVERAGE_FLEX: a closer's ~65
+        # innings are the job's, not the club's, yet a very thin or very
+        # thick staff still moves everybody a little.
+        lev = np.asarray(leverage, dtype=bool) & (raw > 0)
+        base = np.asarray(hard, dtype=bool) & ~lev
+        first = _close_pitchers(raw, base | lev, soft, target, ceiling)
+        rest = ~(base | lev | np.asarray(soft, dtype=bool)) & (raw > 0)
+        s = (first[rest].sum() / raw[rest].sum()) if rest.any() \
+            and raw[rest].sum() > 0 else 1.0
+        factor = float(np.clip(s, 1.0 - LEVERAGE_FLEX, 1.0 + LEVERAGE_FLEX))
+        held_lev = np.minimum(raw * factor, min(PROTECT_CAP_IP, ceiling))
+        # Re-close everything else on what the flexed arms leave.
+        out = first.copy()
+        out[lev] = held_lev[lev]
+        other = ~lev
+        out[other] = _close_pitchers(
+            np.where(other, raw, 0.0), base, soft,
+            max(target - out[lev].sum(), 0.0), ceiling)[other]
+        return out
     hard = np.asarray(hard, dtype=bool) & (raw > 0)
     soft = np.asarray(soft, dtype=bool) & (raw > 0) & ~hard
     out = np.zeros_like(raw)
@@ -1626,8 +1655,19 @@ def allocate_playing_time(players: pd.DataFrame, kind: str, *,
             rotation = (anchor >= PROTECT_MIN_ANCHOR_IP).fillna(False)
             proven = (pd.to_numeric(blk["pt_proven_ip"], errors="coerce")
                       >= PROTECT_MIN_PROVEN_IP).fillna(False)
-            closed = _close_pitchers(raw, (rotation & proven).to_numpy(),
-                                     rotation.to_numpy(), target, ceiling)
+            # The back of a bullpen is held too. Closers and setup men throw
+            # a near-fixed ~60-70 innings, so the club's closure error
+            # belongs to the arms whose innings are elastic (middle relief,
+            # depth, the back of the rotation). Left proportional it moved
+            # closers whose raw volume matched FanGraphs to within 1 inning
+            # by -22% (Miller 68 -> 53) and +25% (Williams 62 -> 78) purely
+            # on how thick their club's staff happened to be.
+            leverage = (blk["pt_role"].astype(str).isin(HIGH_LEVERAGE_ROLES)
+                        if PROTECT_HIGH_LEVERAGE and "pt_role" in blk.columns
+                        else pd.Series(False, index=blk.index))
+            closed = _close_pitchers(
+                raw, (rotation & proven).to_numpy(), rotation.to_numpy(),
+                target, ceiling, leverage=leverage.to_numpy())
         elif is_pa and PROTECT_REGULARS:
             blk = out.loc[proj_idx]
             everyday = (pd.to_numeric(blk["pt_anchor"], errors="coerce")
