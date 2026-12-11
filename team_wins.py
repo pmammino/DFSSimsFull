@@ -463,14 +463,21 @@ def project_decisions(pitchers: pd.DataFrame, pools: pd.DataFrame, *,
 
     w, l = np.zeros(len(out)), np.zeros(len(out))
     teams = pitchers[team_col].to_numpy()
+    # Clubs that hold roster room for the unsigned class hand that room's
+    # share of their decisions to it: a club's wins are split over the
+    # innings its CURRENT staff throws, not over the whole budget, or every
+    # incumbent would be credited with decisions the free agents will take.
+    fa_ip = float(ip[(pd.to_numeric(pitchers[team_col], errors="coerce")
+                      == FREE_AGENT_TEAM_ID).to_numpy() & can].sum())
+    held = float(np.clip(fa_ip / max(len(pool) * 162.0 * 9.0, 1.0), 0.0, 0.5))
     for tid in pd.unique(teams[~pd.isna(teams)]):
         if tid not in pool.index:
             continue
         pos = np.flatnonzero(teams == tid)
         rs = float(pool.loc[tid, "rs_per_game"])
         ra_team = float(pool.loc[tid, "ra_per_game"])
-        wins = float(pool.loc[tid, "expected_wins"])
-        losses = 162.0 - wins
+        wins = float(pool.loc[tid, "expected_wins"]) * (1.0 - held)
+        losses = (162.0 - float(pool.loc[tid, "expected_wins"])) * (1.0 - held)
         # Share of a game he is on the mound: a starter's innings per start,
         # a reliever's a sliver. The rest of the game is the club's average.
         frac = np.where(is_sp[pos], np.clip(ips[pos] / 9.0, 0.10, 0.85), 0.10)

@@ -175,6 +175,23 @@ def build_pitchers(p: pd.DataFrame, pools: pd.DataFrame) -> pd.DataFrame:
         hld = pd.Series(0.0, index=out.index)
         g = out["G"].to_numpy(dtype=float)
         teams = p["team_id"]
+        # Room held for the unsigned class takes its share of the saves and
+        # holds with it: the share of the league's role weight the unsigned
+        # relievers carry (a free agent with no save role takes none).
+        from team_context import FREE_AGENT_TEAM_ID as _FA
+        _tn = pd.to_numeric(teams, errors="coerce").to_numpy()
+        _fa = _tn == _FA
+        _signed = ~_fa & ~pd.isna(_tn)
+        _anchor = _num(p, "pt_anchor").replace(0, np.nan)
+        _real = (_num(p, "Proj_IP") / _anchor).replace(
+            [np.inf, -np.inf], np.nan).fillna(0.0).clip(0.0, 1.0)
+        _wgt, held = {}, {}
+        for _col in ("pt_save_share", "pt_hold_share"):
+            _w = (_num(p, _col).fillna(0.0) * _real) if _col in p.columns \
+                else pd.Series(0.0, index=out.index)
+            _wgt[_col] = _w
+            _ws, _wf = float(_w[_signed].sum()), float(_w[_fa].sum())
+            held[_col] = _wf / (_ws + _wf) if (_ws + _wf) > 0 else 0.0
         for tid, idx in out.groupby(teams.to_numpy()).groups.items():
             if pd.isna(tid) or tid not in pool.index:
                 continue
@@ -183,9 +200,11 @@ def build_pitchers(p: pd.DataFrame, pools: pd.DataFrame) -> pd.DataFrame:
             # Saves first: a closer's saves take precedence over his holds,
             # and holds are then limited to the appearances left over.
             s = allocate_opportunity(_num(p, "Proj_SV_share").to_numpy()[pos],
-                                     float(pool.loc[tid, "expected_saves"]), cap)
+                                     float(pool.loc[tid, "expected_saves"])
+                                     * (1.0 - held["pt_save_share"]), cap)
             hh = allocate_opportunity(_num(p, "Proj_HLD_share").to_numpy()[pos],
-                                      float(pool.loc[tid, "hold_opportunities"]),
+                                      float(pool.loc[tid, "hold_opportunities"])
+                                      * (1.0 - held["pt_hold_share"]),
                                       np.maximum(cap - s, 0.0))
             sv.iloc[pos] = s
             hld.iloc[pos] = hh
@@ -193,25 +212,15 @@ def build_pitchers(p: pd.DataFrame, pools: pd.DataFrame) -> pd.DataFrame:
         # league's saves (holds) per unit of role weight, times his own
         # weight. A club's pool is shared among its own staff, so there is
         # nothing to normalise a free agent against.
-        from team_context import FREE_AGENT_TEAM_ID
-        tnum = pd.to_numeric(teams, errors="coerce").to_numpy()
-        fa_mask = tnum == FREE_AGENT_TEAM_ID
-        if fa_mask.any():
-            anchor = _num(p, "pt_anchor").replace(0, np.nan)
-            realised = (_num(p, "Proj_IP") / anchor).replace(
-                [np.inf, -np.inf], np.nan).fillna(0.0).clip(0.0, 1.0)
-            signed = pd.Series(~fa_mask & ~pd.isna(tnum), index=out.index)
-            for share_col, dest, series in (("pt_save_share", "SV", sv),
-                                            ("pt_hold_share", "HLD", hld)):
-                if share_col not in p.columns:
+        if _fa.any():
+            for share_col, series in (("pt_save_share", sv),
+                                      ("pt_hold_share", hld)):
+                wgt = _wgt[share_col]
+                if wgt[_signed].sum() <= 0:
                     continue
-                wgt = _num(p, share_col).fillna(0.0) * realised
-                if wgt[signed].sum() <= 0:
-                    continue
-                k = float(series[signed].sum() / wgt[signed].sum())
-                est = (wgt * k).where(fa_mask, 0.0)
-                cap = out["G"].where(fa_mask, 0.0)
-                series[fa_mask] = np.minimum(est[fa_mask], cap[fa_mask])
+                k = float(series[_signed].sum() / wgt[_signed].sum())
+                est = wgt * k
+                series[_fa] = np.minimum(est[_fa], out["G"][_fa])
         out["SV"] = sv.round(1)
         out["HLD"] = hld.round(1)
         impossible = int(((out["SV"] + out["HLD"]) > out["G"] + 0.05).sum())

@@ -46,5 +46,7 @@ def test_a_free_agent_gets_decisions_like_his_club_twin():
     assert abs(fa_sp["W"] - club_sp["W"]) < 0.6
     assert abs(fa_sp["L"] - club_sp["L"]) < 0.6
     assert abs(fa_rp["W"] - club_rp["W"]) < 0.4
-    # and they do NOT eat into any club's pool
-    assert abs(d.iloc[:-2]["W"].sum() - 4 * 81.0) < 1.0
+    # the club pool is shared between the clubs' staffs and the unsigned
+    # class, in proportion to the innings each holds; league wins stay put
+    assert d.iloc[:-2]["W"].sum() < 4 * 81.0
+    assert abs(d["W"].sum() - 4 * 81.0) < 0.05 * 4 * 81.0
