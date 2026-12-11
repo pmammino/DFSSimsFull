@@ -311,8 +311,12 @@ def load_role_overrides(path: str | Path, kind: str) -> pd.DataFrame:
 
     if "FG Volume" in df.columns:
         df["FG Volume"] = pd.to_numeric(df["FG Volume"], errors="coerce")
+    if "Save Share" in df.columns:
+        df["Save Share"] = pd.to_numeric(
+            df["Save Share"], errors="coerce").clip(0.0, 1.0)
     keep = ["PlayerId"] + [c for c in ("Role", "Role Mix", "Role Start",
-                                       "Availability", "FG Volume")
+                                       "Availability", "FG Volume",
+                                       "Save Share")
                            if c in df.columns]
     return df[keep].drop_duplicates("PlayerId", keep="last")
 
@@ -386,6 +390,14 @@ def apply_role_overrides(players: pd.DataFrame, overrides: pd.DataFrame, *,
             out.loc[mask & ~arrival, "pt_role_source"] = "override"
             stats["mix"] = int(mask.sum())
 
+    # An explicit share of the club's saves (0..1), applied after the pool is
+    # normalised: "Miller gets ~90% of San Diego's saves" is a statement the
+    # role weights cannot make, since a closer's anchor weight is shared with
+    # every setup and middle arm on the staff.
+    if "Save Share" in ov.columns:
+        vals = ov["Save Share"].dropna()
+        if not vals.empty:
+            out["pt_save_target"] = out["PlayerId"].map(vals)
     for col, dest, key in (("Role", "pt_role", "role"),
                            ("Role Start", "pt_role_start", "timing"),
                            ("Availability", "pt_availability", "availability")):
@@ -1481,13 +1493,42 @@ PROTECT_CAP_IP = 205.0
 MAX_UPSCALE_IP = float("inf")  # likewise for innings
 SOFT_SCALE_IP = 0.90
 PROTECT_MAX_SHARE_IP = 0.70
+PROTECT_HIGH_LEVERAGE = True
+HIGH_LEVERAGE_ROLES = ("Closer", "Late Inning RP (Setup)")
+
+
+LEVERAGE_FLEX = 0.04   # how far a closer/setup man's innings follow his club's scale
 
 
 def _close_pitchers(raw: np.ndarray, hard: np.ndarray, soft: np.ndarray,
-                    target: float, ceiling: float) -> np.ndarray:
+                    target: float, ceiling: float,
+                    leverage: np.ndarray | None = None) -> np.ndarray:
     raw = np.asarray(raw, dtype=float)
     if raw.size < FULL_ROSTER_MIN:
         return _close_one_team(raw, target, ceiling)
+    if leverage is not None and np.any(leverage):
+        # Two passes. First hold the closers/setup men at raw and let the
+        # rest of the staff absorb the club's error; the scale that implies
+        # for the rest says whether the club is thick or thin. The held arms
+        # then follow it, but only within +/-LEVERAGE_FLEX: a closer's ~65
+        # innings are the job's, not the club's, yet a very thin or very
+        # thick staff still moves everybody a little.
+        lev = np.asarray(leverage, dtype=bool) & (raw > 0)
+        base = np.asarray(hard, dtype=bool) & ~lev
+        first = _close_pitchers(raw, base | lev, soft, target, ceiling)
+        rest = ~(base | lev | np.asarray(soft, dtype=bool)) & (raw > 0)
+        s = (first[rest].sum() / raw[rest].sum()) if rest.any() \
+            and raw[rest].sum() > 0 else 1.0
+        factor = float(np.clip(s, 1.0 - LEVERAGE_FLEX, 1.0 + LEVERAGE_FLEX))
+        held_lev = np.minimum(raw * factor, min(PROTECT_CAP_IP, ceiling))
+        # Re-close everything else on what the flexed arms leave.
+        out = first.copy()
+        out[lev] = held_lev[lev]
+        other = ~lev
+        out[other] = _close_pitchers(
+            np.where(other, raw, 0.0), base, soft,
+            max(target - out[lev].sum(), 0.0), ceiling)[other]
+        return out
     hard = np.asarray(hard, dtype=bool) & (raw > 0)
     soft = np.asarray(soft, dtype=bool) & (raw > 0) & ~hard
     out = np.zeros_like(raw)
@@ -1626,8 +1667,19 @@ def allocate_playing_time(players: pd.DataFrame, kind: str, *,
             rotation = (anchor >= PROTECT_MIN_ANCHOR_IP).fillna(False)
             proven = (pd.to_numeric(blk["pt_proven_ip"], errors="coerce")
                       >= PROTECT_MIN_PROVEN_IP).fillna(False)
-            closed = _close_pitchers(raw, (rotation & proven).to_numpy(),
-                                     rotation.to_numpy(), target, ceiling)
+            # The back of a bullpen is held too. Closers and setup men throw
+            # a near-fixed ~60-70 innings, so the club's closure error
+            # belongs to the arms whose innings are elastic (middle relief,
+            # depth, the back of the rotation). Left proportional it moved
+            # closers whose raw volume matched FanGraphs to within 1 inning
+            # by -22% (Miller 68 -> 53) and +25% (Williams 62 -> 78) purely
+            # on how thick their club's staff happened to be.
+            leverage = (blk["pt_role"].astype(str).isin(HIGH_LEVERAGE_ROLES)
+                        if PROTECT_HIGH_LEVERAGE and "pt_role" in blk.columns
+                        else pd.Series(False, index=blk.index))
+            closed = _close_pitchers(
+                raw, (rotation & proven).to_numpy(), rotation.to_numpy(),
+                target, ceiling, leverage=leverage.to_numpy())
         elif is_pa and PROTECT_REGULARS:
             blk = out.loc[proj_idx]
             everyday = (pd.to_numeric(blk["pt_anchor"], errors="coerce")
@@ -1711,6 +1763,21 @@ def allocate_playing_time(players: pd.DataFrame, kind: str, *,
             w = w.where(~at_floor, 0.0)
             tot = w.groupby(teams).transform("sum")
             out[dest] = np.where(tot > 0, w / tot, 0.0)
+        if "pt_save_target" in out.columns:
+            tgt = pd.to_numeric(out["pt_save_target"], errors="coerce")
+            sh = pd.to_numeric(out["Proj_SV_share"], errors="coerce").fillna(0.0)
+            for tid, idx in out[on_a_club & tgt.notna()].groupby(
+                    teams[on_a_club & tgt.notna()]).groups.items():
+                club = out.index[(teams == tid)]
+                fixed = tgt.loc[idx].clip(0.0, 1.0)
+                if fixed.sum() > 1.0:
+                    fixed = fixed / fixed.sum()
+                rest = club.difference(idx)
+                room = 1.0 - float(fixed.sum())
+                cur = float(sh.loc[rest].sum())
+                out.loc[idx, "Proj_SV_share"] = fixed
+                if cur > 0:
+                    out.loc[rest, "Proj_SV_share"] = sh.loc[rest] * room / cur
 
     # Games / starts follow the same scaling as volume, so a player scaled up
     # 30% is credited with proportionally more appearances rather than pitching
@@ -1815,6 +1882,11 @@ def project_playing_time(players: pd.DataFrame, kind: str, *,
                  if c in ov.columns]
     out, ov_stats = apply_role_overrides(
         out, ov[role_cols] if len(role_cols) > 1 else ov.iloc[0:0], kind=kind)
+    if "Save Share" in ov.columns and kind == "pitcher":
+        sv_target = ov.dropna(subset=["Save Share"]).set_index("PlayerId")[
+            "Save Share"]
+        out["pt_save_target"] = pd.to_numeric(out["PlayerId"], errors="coerce") \
+            .map(sv_target).astype("float64")
     if kind == "pitcher":
         peak = peak_innings(fielding, target_year)
         out["pt_peak_ip"] = pd.to_numeric(out["PlayerId"], errors="coerce") \

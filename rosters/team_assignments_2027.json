@@ -22649,6 +22649,11 @@
    "player_id": 660822,
    "team": "BAL",
    "note": "FanGraphs-seeded baseline (2026-12-10)"
+  },
+  {
+   "player_id": 628452,
+   "team": "FA",
+   "note": "Iglesias: unsigned per FanGraphs (blank team) 2026-12-11"
   }
  ],
  "reserves": []
