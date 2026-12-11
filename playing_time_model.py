@@ -1321,6 +1321,23 @@ def free_agent_pool(fa_raw: float, club_raw: float, league: float,
     return float(league) * fa_raw / (club_raw + fa_raw)
 
 
+def club_held_fractions(fa_total: float, club_ids, reserves, budget: float,
+                        share_key: str) -> dict[int, float]:
+    """{team_id: fraction of that club's budget held open for the unsigned}.
+
+    The same two functions the allocator used, so the stat side (decisions,
+    saves, holds) and the gate cannot drift from the playing-time side.
+    """
+    from team_context import fa_weights as _fw
+    reserves = reserves or {}
+    declared = {int(t): float((reserves.get(int(t), {}) or {})
+                              .get(share_key, 0.0) or 0.0) for t in club_ids}
+    reserved = club_reserve_total(fa_total, sum(budget * s
+                                                for s in declared.values()))
+    by_club = _reserve_by_club(reserved, declared, budget, _fw(reserves))
+    return {t: (v / budget if budget else 0.0) for t, v in by_club.items()}
+
+
 def club_reserve_total(pool: float, declared_pool: float,
                        mode: str | None = None) -> float:
     """How much the thirty clubs give up between them.
@@ -1337,7 +1354,9 @@ def club_reserve_total(pool: float, declared_pool: float,
 
 
 def _reserve_by_club(reserved: float, declared: dict[int, float],
-                     budget: float) -> dict[int, float]:
+                     budget: float,
+                     fa_weight: dict[int, float] | None = None
+                     ) -> dict[int, float]:
     """Split what the clubs give up across the clubs that give it up.
 
     A declared `pa_share`/`ip_share` is read as WHICH clubs expect to sign and
@@ -1350,7 +1369,13 @@ def _reserve_by_club(reserved: float, declared: dict[int, float],
     if not declared or reserved <= 0:
         return {t: 0.0 if reserved <= 0 else reserved / len(declared)
                 for t in declared}
-    weights = {t: budget * max(float(s), 0.0) for t, s in declared.items()}
+    fw = fa_weight or {}
+    # `fa_weight` (1.0 = typical club) scales how much of the room a club
+    # holds; a declared share, where one is given, sets the base it scales.
+    base = {t: budget * max(float(s), 0.0) for t, s in declared.items()}
+    if sum(base.values()) <= 0:
+        base = {t: 1.0 for t in declared}
+    weights = {t: base[t] * max(float(fw.get(t, 1.0)), 0.0) for t in declared}
     total = sum(weights.values())
     if total <= 0:
         return {t: reserved / len(declared) for t in declared}
@@ -1645,8 +1670,10 @@ def allocate_playing_time(players: pd.DataFrame, kind: str, *,
     declared_pool = sum(budget * s for s in declared.values())
     fa_pool = free_agent_pool(fa_raw.sum(), _raw(on_a_club & ~at_floor).sum(),
                               budget * len(club_ids), declared_pool)
+    from team_context import fa_weights as _fa_weights
     reserved_by_club = _reserve_by_club(
-        club_reserve_total(fa_pool, declared_pool), declared, budget)
+        club_reserve_total(fa_pool, declared_pool), declared, budget,
+        _fa_weights(reserves))
 
     rows = []
     for team_id, idx in out[on_a_club].groupby(teams[on_a_club]).groups.items():

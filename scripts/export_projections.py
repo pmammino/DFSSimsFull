@@ -120,7 +120,8 @@ def build_hitters(h: pd.DataFrame) -> pd.DataFrame:
     return out[order].sort_values("PA", ascending=False).reset_index(drop=True)
 
 
-def build_pitchers(p: pd.DataFrame, pools: pd.DataFrame) -> pd.DataFrame:
+def build_pitchers(p: pd.DataFrame, pools: pd.DataFrame,
+                   target_year: int = 2027) -> pd.DataFrame:
     tbf_ip = _num(p, "TBF_per_IP", 4.3)
     tbf_ip = tbf_ip.where(tbf_ip > 1.0, 4.3)
     out = pd.DataFrame({
@@ -167,6 +168,7 @@ def build_pitchers(p: pd.DataFrame, pools: pd.DataFrame) -> pd.DataFrame:
     # The raw `pt_save_share` is a per-role weight and sums past 1 over a real
     # staff (1.16 saves, 1.85 holds), so using it directly over-allocates.
     pool = pools.set_index("team_id") if len(pools) else None
+    _ip_held: dict = {}      # {team_id: share of its IP budget held for free agents}
     out["SV"] = np.nan
     out["HLD"] = np.nan
     if pool is not None and "team_id" in p.columns:
@@ -185,6 +187,14 @@ def build_pitchers(p: pd.DataFrame, pools: pd.DataFrame) -> pd.DataFrame:
         _anchor = _num(p, "pt_anchor").replace(0, np.nan)
         _real = (_num(p, "Proj_IP") / _anchor).replace(
             [np.inf, -np.inf], np.nan).fillna(0.0).clip(0.0, 1.0)
+        from playing_time_model import club_held_fractions, TEAM_IP_BUDGET
+        from team_context import TEAM_OVERRIDE_PATH, load_roster_reserves
+        _ip_held.update(club_held_fractions(
+            float(ip_x.to_numpy()[_fa].sum()), list(pool.index),
+            load_roster_reserves(TEAM_OVERRIDE_PATH(target_year)),
+            TEAM_IP_BUDGET, "ip_share"))
+        _mean_held = (float(np.mean(list(_ip_held.values())))
+                      if _ip_held else 0.0)
         _wgt, held = {}, {}
         for _col in ("pt_save_share", "pt_hold_share"):
             _w = (_num(p, _col).fillna(0.0) * _real) if _col in p.columns \
@@ -192,6 +202,12 @@ def build_pitchers(p: pd.DataFrame, pools: pd.DataFrame) -> pd.DataFrame:
             _wgt[_col] = _w
             _ws, _wf = float(_w[_signed].sum()), float(_w[_fa].sum())
             held[_col] = _wf / (_ws + _wf) if (_ws + _wf) > 0 else 0.0
+        def _club_held(tid, col):
+            # this club's share of the room, relative to the average club's
+            rel = (_ip_held.get(int(tid), _mean_held) / _mean_held
+                   if _mean_held > 0 else 1.0)
+            return float(np.clip(held[col] * rel, 0.0, 0.5))
+
         for tid, idx in out.groupby(teams.to_numpy()).groups.items():
             if pd.isna(tid) or tid not in pool.index:
                 continue
@@ -201,10 +217,10 @@ def build_pitchers(p: pd.DataFrame, pools: pd.DataFrame) -> pd.DataFrame:
             # and holds are then limited to the appearances left over.
             s = allocate_opportunity(_num(p, "Proj_SV_share").to_numpy()[pos],
                                      float(pool.loc[tid, "expected_saves"])
-                                     * (1.0 - held["pt_save_share"]), cap)
+                                     * (1.0 - _club_held(tid, "pt_save_share")), cap)
             hh = allocate_opportunity(_num(p, "Proj_HLD_share").to_numpy()[pos],
                                       float(pool.loc[tid, "hold_opportunities"])
-                                      * (1.0 - held["pt_hold_share"]),
+                                      * (1.0 - _club_held(tid, "pt_hold_share")),
                                       np.maximum(cap - s, 0.0))
             sv.iloc[pos] = s
             hld.iloc[pos] = hh
@@ -242,7 +258,8 @@ def build_pitchers(p: pd.DataFrame, pools: pd.DataFrame) -> pd.DataFrame:
                           "ERA": out["r_ERA"].to_numpy(),
                           "RA9": out["r_RA9"].to_numpy()}, index=out.index),
             pools,
-            eligible=(out["Tier"].astype(str) != "floor").to_numpy())
+            eligible=(out["Tier"].astype(str) != "floor").to_numpy(),
+            held_by_team=dict(_ip_held) or None)
         out["W"], out["L"], out["QS"] = (dec["W"].round(1), dec["L"].round(1),
                                          dec["QS"].round(1))
     order = ["PlayerId", "Name", "Team", "Age", "Tier", "Role", "RoleSource",
@@ -622,7 +639,7 @@ def main(argv=None) -> int:
 
     pools = team_pools(h_raw, p_raw)
     hitters = build_hitters(h_raw)
-    pitchers = build_pitchers(p_raw, pools)
+    pitchers = build_pitchers(p_raw, pools, y)
     hitters, pitchers, sim_h, sim_p = add_brackets(
         hitters, pitchers, h_raw, p_raw, a.n_sims, a.seed)
 

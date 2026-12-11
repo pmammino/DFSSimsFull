@@ -120,6 +120,11 @@
       "team": "SD",
       "ip_share": 0.12,
       "note": "EXAMPLE ONLY -- ignored in the default mode; see the comment above. Delete this block."
+    },
+    {
+      "team": "OAK",
+      "fa_weight": 2.0,
+      "note": "EXAMPLE ONLY -- a club twice as likely as a typical one to fill its roster from the unsigned class (1.0 = typical, 0 = none). Used by the default 'share' mode for hitters and pitchers alike. Delete this block."
     }
   ]
 }
