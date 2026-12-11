@@ -276,6 +276,13 @@ def load_roster_reserves(path: str | Path) -> dict[int, dict[str, float]]:
           ]
         }
 
+    A club may also carry `"fa_weight": 1.5` (relative, default 1.0): how much
+    more likely than a typical club it is to fill its roster from the unsigned
+    class. In "share" mode the room held for free agents is split across the
+    clubs in proportion to it, for hitters and pitchers alike:
+
+            {"team": "OAK", "fa_weight": 2.0, "note": "will buy a full staff"}
+
     Shares are fractions of that team's budget, clipped to [0, 0.5] — a team
     cannot sensibly reserve more than half its playing time for players it has
     not acquired. Hitters and pitchers reserve independently, since a team
@@ -314,7 +321,20 @@ def load_roster_reserves(path: str | Path) -> dict[int, dict[str, float]]:
         for key in ("pa_share", "ip_share"):
             if entry.get(key) is not None:
                 rec[key] = float(np.clip(float(entry[key]), 0.0, 0.5))
+        # How much more (or less) likely than a typical club this one is to
+        # fill its roster from the unsigned class: a relative weight, 1.0 =
+        # typical. Applies to hitters and pitchers alike and only matters in
+        # the "share" free-agent mode, where it decides WHICH clubs hold the
+        # room open and in what proportion. Clubs not listed are 1.0.
+        if entry.get("fa_weight") is not None:
+            rec["fa_weight"] = float(np.clip(float(entry["fa_weight"]), 0.0, 5.0))
     return out
+
+
+def fa_weights(reserves: Mapping[int, Mapping[str, float]] | None) -> dict[int, float]:
+    """{team_id: relative weight} for the clubs that set one (others are 1.0)."""
+    return {int(t): float(r["fa_weight"]) for t, r in (reserves or {}).items()
+            if r.get("fa_weight") is not None}
 
 
 def attach_roster_reserves(

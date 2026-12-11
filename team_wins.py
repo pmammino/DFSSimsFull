@@ -432,7 +432,8 @@ def quality_start_rate(ip_per_start, era) -> np.ndarray:
 
 def project_decisions(pitchers: pd.DataFrame, pools: pd.DataFrame, *,
                       team_col: str = "team_id",
-                      eligible: np.ndarray | None = None) -> pd.DataFrame:
+                      eligible: np.ndarray | None = None,
+                      held_by_team: dict | None = None) -> pd.DataFrame:
     """W, L and QS per pitcher, indexed like `pitchers`.
 
     `pitchers` needs [team_col, Proj_IP, Proj_G, Proj_GS, ERA, RA9]; `pools`

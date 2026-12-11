@@ -50,3 +50,31 @@ def test_a_free_agent_gets_decisions_like_his_club_twin():
     # class, in proportion to the innings each holds; league wins stay put
     assert d.iloc[:-2]["W"].sum() < 4 * 81.0
     assert abs(d["W"].sum() - 4 * 81.0) < 0.05 * 4 * 81.0
+
+
+def test_a_club_with_a_higher_weight_holds_more_room():
+    import playing_time_model as M
+    even = M._reserve_by_club(300.0, {1: 0.0, 2: 0.0, 3: 0.0}, 1458.0)
+    assert all(abs(v - 100.0) < 1e-9 for v in even.values())
+    wtd = M._reserve_by_club(300.0, {1: 0.0, 2: 0.0, 3: 0.0}, 1458.0,
+                             {2: 2.0})
+    assert abs(sum(wtd.values()) - 300.0) < 1e-9
+    assert wtd[2] == 2 * wtd[1] == 2 * wtd[3]
+
+
+def test_the_weight_is_read_from_the_reserves_file(tmp_path):
+    import json
+    import team_context as C
+    f = tmp_path / "t.json"
+    f.write_text(json.dumps({"reserves": [{"team": "OAK", "fa_weight": 2.0},
+                                          {"team": "NYY", "fa_weight": 0.5}]}))
+    w = C.fa_weights(C.load_roster_reserves(f))
+    assert sorted(w.values()) == [0.5, 2.0]
+
+
+def test_held_fractions_follow_the_weights(monkeypatch):
+    import playing_time_model as M
+    monkeypatch.setattr(M, "FREE_AGENT_PLAYING_TIME", "share")
+    res = {1: {"fa_weight": 3.0}}
+    h = M.club_held_fractions(1000.0, [1, 2, 3, 4], res, 1458.0, "ip_share")
+    assert h[1] > 2.5 * h[2] and abs(sum(h.values()) * 1458.0 - 1000.0) < 1e-6
