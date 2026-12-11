@@ -326,15 +326,31 @@ def load_roster_reserves(path: str | Path) -> dict[int, dict[str, float]]:
         # typical. Applies to hitters and pitchers alike and only matters in
         # the "share" free-agent mode, where it decides WHICH clubs hold the
         # room open and in what proportion. Clubs not listed are 1.0.
-        if entry.get("fa_weight") is not None:
-            rec["fa_weight"] = float(np.clip(float(entry["fa_weight"]), 0.0, 5.0))
+        # `fa_weight_pa` / `fa_weight_ip` set hitters and pitchers apart
+        # (a club can be thin in bats and full of arms); `fa_weight` is the
+        # one-number form for both.
+        for key in ("fa_weight", "fa_weight_pa", "fa_weight_ip"):
+            if entry.get(key) is not None:
+                rec[key] = float(np.clip(float(entry[key]), 0.0, 5.0))
     return out
 
 
-def fa_weights(reserves: Mapping[int, Mapping[str, float]] | None) -> dict[int, float]:
-    """{team_id: relative weight} for the clubs that set one (others are 1.0)."""
-    return {int(t): float(r["fa_weight"]) for t, r in (reserves or {}).items()
-            if r.get("fa_weight") is not None}
+def fa_weights(reserves: Mapping[int, Mapping[str, float]] | None,
+               kind: str | None = None) -> dict[int, float]:
+    """{team_id: relative weight} for the clubs that set one (others are 1.0).
+
+    `kind` is "pa" or "ip" (or a `pa_share` / `ip_share` key); the specific
+    `fa_weight_<kind>` wins over the general `fa_weight`.
+    """
+    k = (kind or "").replace("_share", "")
+    out: dict[int, float] = {}
+    for t, r in (reserves or {}).items():
+        v = r.get(f"fa_weight_{k}") if k else None
+        if v is None:
+            v = r.get("fa_weight")
+        if v is not None:
+            out[int(t)] = float(v)
+    return out
 
 
 def attach_roster_reserves(
