@@ -189,6 +189,29 @@ def build_pitchers(p: pd.DataFrame, pools: pd.DataFrame) -> pd.DataFrame:
                                       np.maximum(cap - s, 0.0))
             sv.iloc[pos] = s
             hld.iloc[pos] = hh
+        # Unsigned relievers are projected as members of an AVERAGE club: the
+        # league's saves (holds) per unit of role weight, times his own
+        # weight. A club's pool is shared among its own staff, so there is
+        # nothing to normalise a free agent against.
+        from team_context import FREE_AGENT_TEAM_ID
+        tnum = pd.to_numeric(teams, errors="coerce").to_numpy()
+        fa_mask = tnum == FREE_AGENT_TEAM_ID
+        if fa_mask.any():
+            anchor = _num(p, "pt_anchor").replace(0, np.nan)
+            realised = (_num(p, "Proj_IP") / anchor).replace(
+                [np.inf, -np.inf], np.nan).fillna(0.0).clip(0.0, 1.0)
+            signed = pd.Series(~fa_mask & ~pd.isna(tnum), index=out.index)
+            for share_col, dest, series in (("pt_save_share", "SV", sv),
+                                            ("pt_hold_share", "HLD", hld)):
+                if share_col not in p.columns:
+                    continue
+                wgt = _num(p, share_col).fillna(0.0) * realised
+                if wgt[signed].sum() <= 0:
+                    continue
+                k = float(series[signed].sum() / wgt[signed].sum())
+                est = (wgt * k).where(fa_mask, 0.0)
+                cap = out["G"].where(fa_mask, 0.0)
+                series[fa_mask] = np.minimum(est[fa_mask], cap[fa_mask])
         out["SV"] = sv.round(1)
         out["HLD"] = hld.round(1)
         impossible = int(((out["SV"] + out["HLD"]) > out["G"] + 0.05).sum())

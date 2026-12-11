@@ -139,7 +139,10 @@ FEED_DIR = "feeds"
 # carries 7,639 PA of role volume against a 6,156 budget, so the closure is
 # already compressing every incumbent by a fifth. Docking adds a second,
 # smaller squeeze on top, aimed at an arbitrarily chosen victim.
-FREE_AGENT_PLAYING_TIME = "open"
+FREE_AGENT_PLAYING_TIME = "share"
+# ^ "share": every club holds back an equal slice of its budget for the
+# unsigned class, i.e. each free agent is projected as a member of an
+# AVERAGE club (see export_projections / team_wins for his stat line).
 
 # Project a pitcher's innings as APPEARANCES x INNINGS PER APPEARANCE rather
 # than as one number, instead of as the role anchor scaled by his evidence

@@ -34,6 +34,16 @@ def _isolate_saved_role_files(monkeypatch):
     monkeypatch.setattr(M, "role_override_path", isolated)
 
 
+@pytest.fixture(autouse=True)
+def _free_agents_open_by_default(monkeypatch):
+    """The unsigned-class tests were written for the "open" mode. Production
+    runs "share" (each free agent is an average club's member); the tests that
+    care about "share" set it themselves, and `test_free_agent_stats.py` pins
+    the production default."""
+    import playing_time_model as M
+    monkeypatch.setattr(M, "FREE_AGENT_PLAYING_TIME", "open")
+
+
 @pytest.fixture
 def saved_roles(monkeypatch):
     """Run a test in the PRODUCTION configuration: the saved role files in
