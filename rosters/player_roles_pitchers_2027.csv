@@ -872,7 +872,7 @@ PlayerId,Name,Role,Role Mix,Role Start,FG Volume,Note
 695066,Ben Grable,Depth (no MLB IP),Depth (no MLB IP):1,Opening Day,10.0,2026-12-04: RotoWire feeds + FanGraphs usage (weight 0.95)
 695076,Rhett Lowder,Mid-Rotation Starter (SP2-3),Mid-Rotation Starter (SP2-3):0.95|End-of-Rotation Starter (SP4-5):0.025|Swing Arm / Long Relief:0.025,Opening Day,147.7,2026-12-04: RotoWire feeds + FanGraphs usage (weight 0.95)
 695239,Robby Ahlstrom,Middle Relief,Middle Relief:0.85|Bullpen Depth Arm:0.15,Opening Day,45.0,2026-12-04: RotoWire feeds + FanGraphs usage (weight 0.95)
-695243,Mason Miller,Closer,Closer:0.85|Late Inning RP (Setup):0.15,Opening Day,68.0,2026-12-04: RotoWire feeds + FanGraphs usage (weight 0.95)
+695243,Mason Miller,Closer,Closer:0.97|Late Inning RP (Setup):0.03,Opening Day,68.0,"2026-12-11: Miller: undisputed SD closer (FG 32 SV, Morejon only a fallback)"
 695378,Jack Sinclair,Bullpen Depth Arm,Bullpen Depth Arm:0.95|Closer:0.0425|Late Inning RP (Setup):0.0075,Opening Day,36.0,2026-12-04: RotoWire feeds + FanGraphs usage (weight 0.95)
 695380,Alex Hoppe,Bullpen Depth Arm,Bullpen Depth Arm:0.97|Middle Relief:0.03,Opening Day,36.0,2026-12-04: RotoWire feeds + FanGraphs usage (weight 0.95)
 695402,Najer Victor,Bullpen Depth Arm,Bullpen Depth Arm:0.95|Depth (no MLB IP):0.05,Opening Day,18.0,2026-12-04: RotoWire feeds + FanGraphs usage (weight 0.95)
