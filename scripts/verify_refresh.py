@@ -677,10 +677,17 @@ def check_league_calibration(checks: Checks, h: pd.DataFrame,
     # since it would make a hitter's projection move with the pitcher market.
     from team_context import FREE_AGENT_TEAM_ID as _FA
 
+    # In "share" mode the clubs HOLD ROOM for the unsigned class, so the clubs
+    # alone are short by exactly what the free agents will play, and by
+    # different amounts on the two sides. The like-for-like comparison is the
+    # whole league: clubs plus the room they reserved (the unsigned class).
+    from playing_time_model import FREE_AGENT_PLAYING_TIME as _FA_MODE
+    _whole_league = str(_FA_MODE).lower() == "share"
+
     def _club_only(df, w):
         w = np.asarray(w, dtype=float)
         tcol = "Pred_target_team_id"
-        if tcol not in df.columns:
+        if tcol not in df.columns or _whole_league:
             return w
         on = (pd.to_numeric(df[tcol], errors="coerce") != _FA).to_numpy()
         return np.where(on, w, 0.0)
@@ -694,7 +701,8 @@ def check_league_calibration(checks: Checks, h: pd.DataFrame,
             VOLUME_MAX_GAP + THIN_CLUB_PA_SHORTFALL) else FAIL
         checks.add(status, "PA vs batters faced",
                    f"{pa_total:,.0f} PA vs {tbf_total:,.0f} faced "
-                   f"({vol:+.2%}, clubs only)"
+                   f"({vol:+.2%}, "
+                   f"{'clubs + unsigned' if _whole_league else 'clubs only'})"
                    + ("" if status == PASS else
                       " — TEAM_PA_BUDGET, TEAM_IP_BUDGET and "
                       "TBF_PER_IP_CALIBRATION are not mutually consistent"))
