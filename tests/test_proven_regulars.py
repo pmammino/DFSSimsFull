@@ -162,7 +162,7 @@ def test_closers_stay_within_the_flex_band_whatever_the_club_closure_does():
 
 
 def test_high_leverage_roles_are_named_in_the_closure_guard():
-    assert set(M.HIGH_LEVERAGE_ROLES) == {"Closer", "Late Inning RP (Setup)"}
+    assert set(M.HIGH_LEVERAGE_ROLES) == {"Closer"}
     assert M.PROTECT_HIGH_LEVERAGE
 
 
