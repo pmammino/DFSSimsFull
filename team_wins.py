@@ -49,6 +49,7 @@ as the useful signal.
 from __future__ import annotations
 
 import numpy as np
+from team_context import FREE_AGENT_TEAM_ID
 import pandas as pd
 
 from team_context import (
@@ -527,5 +528,37 @@ def project_decisions(pitchers: pd.DataFrame, pools: pd.DataFrame, *,
     qs = np.where(is_sp & can, gs * quality_start_rate(ips, era), 0.0)
     out["QS"] = qs
     has_club = pitchers[team_col].isin(pool.index).to_numpy()
+
+    # UNSIGNED pitchers are projected as members of an AVERAGE club. They
+    # cannot draw from a club's pool (there are dozens of them and one pool),
+    # so each takes the league's per-start and per-relief-inning rate, bent by
+    # his own quality the way a club's allocation bends it: the win odds and
+    # loss odds his run prevention would give an average-offence team.
+    fa = (pd.to_numeric(pitchers[team_col], errors="coerce")
+          == FREE_AGENT_TEAM_ID).to_numpy() & can
+    if fa.any() and has_club.any():
+        rs_avg = float(pool["rs_per_game"].mean())
+        ra_avg = float(pool["ra_per_game"].mean())
+        signed = has_club & can
+        relief_all = np.minimum(
+            ip * np.clip((g - gs) / np.maximum(g, 1e-9), 0.0, 1.0),
+            RELIEF_IP_PER_APP * np.maximum(g - gs, 0.0))
+        frac = np.where(is_sp, np.clip(ips / 9.0, 0.10, 0.85), 0.10)
+        pw_all = _pythag(np.full(len(out), rs_avg),
+                         frac * ra9 + (1 - frac) * ra_avg)
+        go_all = np.clip(ips / 5.2, 0.5, 1.25)
+        for dest, decide, long_pow, share in (
+                ("W", pw_all, 1.0, SP_WIN_SHARE),
+                ("L", (1.0 - pw_all) / np.clip(pw_all, 1e-6, None), 0.5,
+                 SP_LOSS_SHARE)):
+            tot = float(out.loc[has_club & can, dest].sum())
+            wt_s = gs * decide * go_all ** long_pow
+            wt_r = relief_all * decide
+            if wt_s[signed].sum() <= 0 or wt_r[signed].sum() <= 0:
+                continue
+            k_s = tot * share / wt_s[signed].sum()
+            k_r = tot * (1 - share) / wt_r[signed].sum()
+            out.loc[fa, dest] = (k_s * wt_s + k_r * wt_r)[fa]
+        has_club = has_club | fa
     out.loc[~has_club, ["W", "L", "QS"]] = np.nan
     return out
