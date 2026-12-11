@@ -1334,7 +1334,8 @@ def club_held_fractions(fa_total: float, club_ids, reserves, budget: float,
                               .get(share_key, 0.0) or 0.0) for t in club_ids}
     reserved = club_reserve_total(fa_total, sum(budget * s
                                                 for s in declared.values()))
-    by_club = _reserve_by_club(reserved, declared, budget, _fw(reserves))
+    by_club = _reserve_by_club(reserved, declared, budget,
+                               _fw(reserves, share_key))
     return {t: (v / budget if budget else 0.0) for t, v in by_club.items()}
 
 
@@ -1673,7 +1674,7 @@ def allocate_playing_time(players: pd.DataFrame, kind: str, *,
     from team_context import fa_weights as _fa_weights
     reserved_by_club = _reserve_by_club(
         club_reserve_total(fa_pool, declared_pool), declared, budget,
-        _fa_weights(reserves))
+        _fa_weights(reserves, share_key))
 
     rows = []
     for team_id, idx in out[on_a_club].groupby(teams[on_a_club]).groups.items():
