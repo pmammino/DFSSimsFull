@@ -1494,10 +1494,10 @@ MAX_UPSCALE_IP = float("inf")  # likewise for innings
 SOFT_SCALE_IP = 0.90
 PROTECT_MAX_SHARE_IP = 0.70
 PROTECT_HIGH_LEVERAGE = True
-HIGH_LEVERAGE_ROLES = ("Closer", "Late Inning RP (Setup)")
+HIGH_LEVERAGE_ROLES = ("Closer",)
 
 
-LEVERAGE_FLEX = 0.04   # how far a closer/setup man's innings follow his club's scale
+LEVERAGE_FLEX = 0.05   # how far a closer's innings follow his club's scale
 
 
 def _close_pitchers(raw: np.ndarray, hard: np.ndarray, soft: np.ndarray,
