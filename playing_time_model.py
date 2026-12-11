@@ -311,8 +311,12 @@ def load_role_overrides(path: str | Path, kind: str) -> pd.DataFrame:
 
     if "FG Volume" in df.columns:
         df["FG Volume"] = pd.to_numeric(df["FG Volume"], errors="coerce")
+    if "Save Share" in df.columns:
+        df["Save Share"] = pd.to_numeric(
+            df["Save Share"], errors="coerce").clip(0.0, 1.0)
     keep = ["PlayerId"] + [c for c in ("Role", "Role Mix", "Role Start",
-                                       "Availability", "FG Volume")
+                                       "Availability", "FG Volume",
+                                       "Save Share")
                            if c in df.columns]
     return df[keep].drop_duplicates("PlayerId", keep="last")
 
@@ -386,6 +390,14 @@ def apply_role_overrides(players: pd.DataFrame, overrides: pd.DataFrame, *,
             out.loc[mask & ~arrival, "pt_role_source"] = "override"
             stats["mix"] = int(mask.sum())
 
+    # An explicit share of the club's saves (0..1), applied after the pool is
+    # normalised: "Miller gets ~90% of San Diego's saves" is a statement the
+    # role weights cannot make, since a closer's anchor weight is shared with
+    # every setup and middle arm on the staff.
+    if "Save Share" in ov.columns:
+        vals = ov["Save Share"].dropna()
+        if not vals.empty:
+            out["pt_save_target"] = out["PlayerId"].map(vals)
     for col, dest, key in (("Role", "pt_role", "role"),
                            ("Role Start", "pt_role_start", "timing"),
                            ("Availability", "pt_availability", "availability")):
@@ -1485,7 +1497,7 @@ PROTECT_HIGH_LEVERAGE = True
 HIGH_LEVERAGE_ROLES = ("Closer", "Late Inning RP (Setup)")
 
 
-LEVERAGE_FLEX = 0.08   # how far a closer/setup man's innings follow his club's scale
+LEVERAGE_FLEX = 0.04   # how far a closer/setup man's innings follow his club's scale
 
 
 def _close_pitchers(raw: np.ndarray, hard: np.ndarray, soft: np.ndarray,
@@ -1751,6 +1763,21 @@ def allocate_playing_time(players: pd.DataFrame, kind: str, *,
             w = w.where(~at_floor, 0.0)
             tot = w.groupby(teams).transform("sum")
             out[dest] = np.where(tot > 0, w / tot, 0.0)
+        if "pt_save_target" in out.columns:
+            tgt = pd.to_numeric(out["pt_save_target"], errors="coerce")
+            sh = pd.to_numeric(out["Proj_SV_share"], errors="coerce").fillna(0.0)
+            for tid, idx in out[on_a_club & tgt.notna()].groupby(
+                    teams[on_a_club & tgt.notna()]).groups.items():
+                club = out.index[(teams == tid)]
+                fixed = tgt.loc[idx].clip(0.0, 1.0)
+                if fixed.sum() > 1.0:
+                    fixed = fixed / fixed.sum()
+                rest = club.difference(idx)
+                room = 1.0 - float(fixed.sum())
+                cur = float(sh.loc[rest].sum())
+                out.loc[idx, "Proj_SV_share"] = fixed
+                if cur > 0:
+                    out.loc[rest, "Proj_SV_share"] = sh.loc[rest] * room / cur
 
     # Games / starts follow the same scaling as volume, so a player scaled up
     # 30% is credited with proportionally more appearances rather than pitching
@@ -1855,6 +1882,11 @@ def project_playing_time(players: pd.DataFrame, kind: str, *,
                  if c in ov.columns]
     out, ov_stats = apply_role_overrides(
         out, ov[role_cols] if len(role_cols) > 1 else ov.iloc[0:0], kind=kind)
+    if "Save Share" in ov.columns and kind == "pitcher":
+        sv_target = ov.dropna(subset=["Save Share"]).set_index("PlayerId")[
+            "Save Share"]
+        out["pt_save_target"] = pd.to_numeric(out["PlayerId"], errors="coerce") \
+            .map(sv_target).astype("float64")
     if kind == "pitcher":
         peak = peak_innings(fielding, target_year)
         out["pt_peak_ip"] = pd.to_numeric(out["PlayerId"], errors="coerce") \

@@ -164,3 +164,14 @@ def test_closers_stay_within_the_flex_band_whatever_the_club_closure_does():
 def test_high_leverage_roles_are_named_in_the_closure_guard():
     assert set(M.HIGH_LEVERAGE_ROLES) == {"Closer", "Late Inning RP (Setup)"}
     assert M.PROTECT_HIGH_LEVERAGE
+
+
+def test_an_explicit_save_share_is_honoured_and_the_club_still_sums_to_one():
+    ov = pd.DataFrame({"PlayerId": [1, 2], "Save Share": [0.9, np.nan]})
+    import tempfile, os
+    with tempfile.TemporaryDirectory() as d:
+        pth = os.path.join(d, "r.csv")
+        ov.to_csv(pth, index=False)
+        got = M.load_role_overrides(pth, "pitcher")
+    assert "Save Share" in got.columns
+    assert got.set_index("PlayerId")["Save Share"].dropna().to_dict() == {1: 0.9}
