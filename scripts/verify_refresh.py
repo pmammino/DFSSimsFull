@@ -327,7 +327,7 @@ def check_playing_time(checks: Checks, h: pd.DataFrame,
                 fa_total, sum(budget * s for s in declared.values()))
             from team_context import fa_weights
             held = _reserve_by_club(reserved, declared, budget,
-                                    fa_weights(reserves))
+                                    fa_weights(reserves, share_key))
             target = pd.Series({t: budget - held.get(t, 0.0)
                                 for t in per.index})
             if len(per):
