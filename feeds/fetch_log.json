@@ -1,0 +1,22 @@
+{
+  "depth": {
+    "fetched_utc": "2026-12-12T00:20:36+00:00",
+    "teams": 30,
+    "players": 2546
+  },
+  "orders": {
+    "fetched_utc": "2026-12-12T00:20:36+00:00",
+    "teams": 24,
+    "players": 766
+  },
+  "closers": {
+    "fetched_utc": "2026-12-12T00:20:36+00:00",
+    "teams": 30,
+    "players": 240
+  },
+  "prospects": {
+    "fetched_utc": "2026-12-12T00:20:36+00:00",
+    "teams": 30,
+    "players": 400
+  }
+}
