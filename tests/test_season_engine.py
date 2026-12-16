@@ -176,7 +176,12 @@ def test_end_to_end_r_and_rbi_track_the_applied_factor():
 def test_a_real_team_change_moves_both_clubs(tmp_path):
     """Move the two highest-volume hitters to Colorado and confirm the club
     they join rises, the clubs they leave fall, and the league still closes."""
-    base = se.run(TARGET, OUT, write=False)
+    # Both runs use only the override file, so the repo's own assignments
+    # (which move with every FanGraphs snapshot while out/ is a committed
+    # snapshot) cannot make the two disagree about who was on which club.
+    none = tmp_path / "none.json"
+    none.write_text(json.dumps({"target_year": TARGET, "assignments": []}))
+    base = se.run(TARGET, OUT, override_path=none, write=False)
     hitters = base["hitters"]
     movers = hitters.nlargest(2, "Career_PA")
     from_teams = {int(t) for t in movers["team_id"]}

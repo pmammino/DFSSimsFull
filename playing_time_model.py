@@ -140,6 +140,14 @@ FEED_DIR = "feeds"
 # already compressing every incumbent by a fifth. Docking adds a second,
 # smaller squeeze on top, aimed at an arbitrarily chosen victim.
 FREE_AGENT_PLAYING_TIME = "share"
+# How much of the unsigned class's role volume the clubs actually hold room
+# for ("share" mode only), per kind. 1.0 holds all of it. The unsigned class's
+# own projections shrink with it, so the league still sums to its budget.
+# Hitters stay at 1.0: the extra room only went to bench bats (regulars are
+# closed on their own scale) and left free agents far under FanGraphs. Pitchers
+# are 0.75: staffs were 16% under FanGraphs' club innings and the thin
+# starter/swing tier gained most (FG100+ gap -19.0 -> -15.6 IP).
+FREE_AGENT_HOLD = {"hitter": 1.0, "pitcher": 0.75}
 # ^ "share": every club holds back an equal slice of its budget for the
 # unsigned class, i.e. each free agent is projected as a member of an
 # AVERAGE club (see export_projections / team_wins for his stat line).
@@ -1437,7 +1445,14 @@ MAX_UPSCALE = 1.25
 THIN_CLUB_COVERAGE = 0.85
 GAMES_RATE_BASE, GAMES_RATE_OWN, GAMES_RATE_VOLUME = 3.52, 0.120, 0.309
 SOFT_LINEUP_SPOTS = 9           # a club's lineup spots: their holders are regulars
-SOFT_SCALE = 0.88              # least an everyday-ROLED hitter keeps of his raw volume
+# Least an everyday-ROLED hitter keeps of his raw volume. Almost every young
+# full-timer sits here, not in the proven tier (which needs a 145-game weighted
+# record). At 0.88 they lost 12% of raw whatever their club's room or their own
+# health: hitters 25 and under with 450+ FanGraphs PA projected 44 PA under
+# FanGraphs (26+: -12). Swept on the 2027 refresh (signed hitters, 450+ PA):
+#   0.88 young -44 / 26+ -12 / MAE 40.3    0.92 -26 / +2 / 28.3
+#   0.94 -16 / +9 / 24.8 (all-hitter MAE 32.6 -> 28.8)    1.00 +10 / +28 / 31.4
+SOFT_SCALE = 0.94
 PROJECTION_MAX_PA = 700.0      # no median projection above this (real leaders: ~700-730)
 PROTECT_MAX_SHARE = 0.85       # of a club's budget, in total
 
@@ -1671,6 +1686,9 @@ def allocate_playing_time(players: pd.DataFrame, kind: str, *,
     declared_pool = sum(budget * s for s in declared.values())
     fa_pool = free_agent_pool(fa_raw.sum(), _raw(on_a_club & ~at_floor).sum(),
                               budget * len(club_ids), declared_pool)
+    if str(FREE_AGENT_PLAYING_TIME).lower() == "share":
+        fa_pool *= float(FREE_AGENT_HOLD.get("hitter" if is_pa else "pitcher",
+                                             1.0))
     from team_context import fa_weights as _fa_weights
     reserved_by_club = _reserve_by_club(
         club_reserve_total(fa_pool, declared_pool), declared, budget,
@@ -1836,7 +1854,22 @@ def allocate_playing_time(players: pd.DataFrame, kind: str, *,
         # rotation where somebody starts 34.1 games is wrong in a way a
         # reader notices; being a start short of 162 is not.
         out["Proj_GS"] = np.round(np.minimum(gs, PT_MAX_GS), 1)
-        out["Proj_G"] = (out["pt_anchor_G"] * ratio).clip(0, PT_MAX_G).round(1)
+        g_scaled = (out["pt_anchor_G"] * ratio).clip(0, PT_MAX_G)
+        if STARTER_COHERENCE:
+            _tie_starter_innings(out, vol_out, teams, on_a_club, at_floor)
+            # GAMES ARE STARTS PLUS RELIEF APPEARANCES. The club's 162-start
+            # closure scales starts up (x1.21 league-wide, x1.4 at COL) while
+            # games kept following the role's own ratio, so 123 of 230
+            # projected starters had fewer games than starts (Jared Jones: 19.7
+            # G, 28.5 GS). Relief apps are the role's own (anchor G - anchor
+            # GS), scaled like the rest of his volume.
+            anchor_g = pd.to_numeric(out["pt_anchor_G"], errors="coerce")
+            anchor_gs = pd.to_numeric(out["pt_anchor_GS"], errors="coerce")
+            relief = ((anchor_g - anchor_gs).clip(lower=0.0).fillna(0.0)
+                      * ratio)
+            g_scaled = np.maximum(g_scaled, out["Proj_GS"] + relief) \
+                .clip(0, PT_MAX_G)
+        out["Proj_G"] = g_scaled.round(1)
     else:
         pa = pd.to_numeric(out[vol_out], errors="coerce")
         # GAMES FROM PLATE APPEARANCES, WITH THE PLAYER'S OWN RATE. A flat
@@ -1855,6 +1888,52 @@ def allocate_playing_time(players: pd.DataFrame, kind: str, *,
         out["Proj_G"] = (pa / rate).clip(0, 162).round(1)
 
     return out, pd.DataFrame(rows)
+
+
+# ── Starter innings follow starts ───────────────────────────────────────────
+# The club's innings close BEFORE the start closure scales starts up, so a
+# starter could be handed 28 starts at 3.5 innings each (Jared Jones: 98.5 IP,
+# 28.5 GS; FanGraphs 140 IP in 25.9). Starters averaged 4.78 IP/start against
+# FanGraphs' 5.78 and held 58% of projected innings against ~62% in real MLB.
+# A starter with real starts is brought up to STARTER_IP_FRACTION of
+# starts x his expected innings per start (bounded), and the club's innings
+# come out of the NON-closer relievers so the staff total is unchanged.
+STARTER_COHERENCE = True
+STARTER_MIN_GS = 10.0
+STARTER_IP_FRACTION = 0.92
+STARTER_IPS_BOUNDS = (4.6, 6.3)
+
+
+def _tie_starter_innings(out: pd.DataFrame, vol_out: str, teams, on_a_club,
+                         at_floor) -> None:
+    ip = pd.to_numeric(out[vol_out], errors="coerce")
+    gs = pd.to_numeric(out["Proj_GS"], errors="coerce").fillna(0.0)
+    ips = pd.to_numeric(out.get("pt_ip_per_app_exp"), errors="coerce") \
+        .clip(*STARTER_IPS_BOUNDS)
+    starter = (gs >= STARTER_MIN_GS) & ips.notna() & on_a_club & ~at_floor
+    if not starter.any():
+        return
+    want = (STARTER_IP_FRACTION * gs * ips).clip(upper=PT_MAX_IP)
+    new_sp = np.maximum(ip, want).where(starter, ip)
+    closer = (out["pt_role"].astype(str).isin(HIGH_LEVERAGE_ROLES)
+              if "pt_role" in out.columns
+              else pd.Series(False, index=out.index))
+    for tid, idx in out[on_a_club & ~at_floor].groupby(
+            teams[on_a_club & ~at_floor]).groups.items():
+        idx = pd.Index(idx)
+        sp = idx[starter.loc[idx].to_numpy()]
+        flex = idx[(~starter.loc[idx] & ~closer.loc[idx]).to_numpy()]
+        if len(sp) == 0 or len(flex) == 0:
+            continue
+        total = float(ip.loc[idx].sum())
+        held = float(new_sp.loc[sp].sum()
+                     + ip.loc[idx.difference(sp.union(flex))].sum())
+        room = max(total - held, 0.0)
+        cur = float(ip.loc[flex].sum())
+        if cur <= 0:
+            continue
+        out.loc[flex, vol_out] = ip.loc[flex] * room / cur
+        out.loc[sp, vol_out] = new_sp.loc[sp]
 
 
 # ─────────────────────────────────────────────────────────────────────────────
