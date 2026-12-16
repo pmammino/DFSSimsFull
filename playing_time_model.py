@@ -1896,6 +1896,15 @@ def allocate_playing_time(players: pd.DataFrame, kind: str, *,
             anchor_gs = pd.to_numeric(out["pt_anchor_GS"], errors="coerce")
             relief = ((anchor_g - anchor_gs).clip(lower=0.0).fillna(0.0)
                       * ratio)
+            # ...but bounded by how much of a rotation he is: a man with 23
+            # starts relieves a handful of times, a 14-start swing arm many
+            # more. Uncapped, a 50/50 end-of-rotation / swing mix carried the
+            # swing half's ~9 relief outings on top of 23 starts (Kade
+            # Anderson 32.4 G against FanGraphs' 24.3), 57 starters over 4.
+            relief_cap = np.maximum(
+                RELIEF_APPS_FLOOR,
+                RELIEF_APPS_PER_MISSING_START * (PT_MAX_GS - out["Proj_GS"]))
+            relief = np.minimum(relief, relief_cap)
             g_scaled = np.maximum(g_scaled, out["Proj_GS"] + relief) \
                 .clip(0, PT_MAX_G)
         out["Proj_G"] = g_scaled.round(1)
@@ -1929,8 +1938,16 @@ def allocate_playing_time(players: pd.DataFrame, kind: str, *,
 # come out of the NON-closer relievers so the staff total is unchanged.
 STARTER_COHERENCE = True
 STARTER_MIN_GS = 10.0
-STARTER_IP_FRACTION = 0.92
+RELIEF_APPS_FLOOR = 2.0
+RELIEF_APPS_PER_MISSING_START = 0.5   # cap = max(2, 0.5 x (32 - GS))
+STARTER_IP_FRACTION = 0.96
 STARTER_IPS_BOUNDS = (4.6, 6.3)
+# Roles whose innings do NOT pay for the starters' extra innings. Separate from
+# HIGH_LEVERAGE_ROLES (which governs the club closure's flex) so adding setup
+# arms here cannot move a closer: closers 61.7 IP, setup 55.0 -> 63.4 (FG 63.7)
+# with both held, the cost landing on middle relief.
+STARTER_TIE_HELD_ROLES = ("Closer", "Late Inning RP (Setup)")
+STARTER_THIN_IPS_FLOOR = 5.3     # innings per start floor, thin-record starters
 
 
 def _tie_starter_innings(out: pd.DataFrame, vol_out: str, teams, on_a_club,
@@ -1939,12 +1956,19 @@ def _tie_starter_innings(out: pd.DataFrame, vol_out: str, teams, on_a_club,
     gs = pd.to_numeric(out["Proj_GS"], errors="coerce").fillna(0.0)
     ips = pd.to_numeric(out.get("pt_ip_per_app_exp"), errors="coerce") \
         .clip(*STARTER_IPS_BOUNDS)
+    if "Career_PA" in out.columns and STARTER_THIN_IPS_FLOOR > 0:
+        # A thin record has no innings-per-start of its own to read, so the
+        # expectation is the role's, which a swing/end-of-rotation mix drags to
+        # ~4.8 against ~5.3 for established starters.
+        thin = pd.to_numeric(out["Career_PA"], errors="coerce") \
+            < FG_THIN_CAREER_HI
+        ips = ips.where(~thin, np.maximum(ips, STARTER_THIN_IPS_FLOOR))
     starter = (gs >= STARTER_MIN_GS) & ips.notna() & on_a_club & ~at_floor
     if not starter.any():
         return
     want = (STARTER_IP_FRACTION * gs * ips).clip(upper=PT_MAX_IP)
     new_sp = np.maximum(ip, want).where(starter, ip)
-    closer = (out["pt_role"].astype(str).isin(HIGH_LEVERAGE_ROLES)
+    closer = (out["pt_role"].astype(str).isin(STARTER_TIE_HELD_ROLES)
               if "pt_role" in out.columns
               else pd.Series(False, index=out.index))
     for tid, idx in out[on_a_club & ~at_floor].groupby(
