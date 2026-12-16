@@ -1182,8 +1182,29 @@ def raw_volumes(players: pd.DataFrame, kind: str,
     if w_fg > 0 and "pt_fg_volume" in out.columns:
         fgv = pd.to_numeric(out["pt_fg_volume"], errors="coerce")
         m = fgv.notna() & (fgv > 0) & out["pt_raw"].notna()
-        out.loc[m, "pt_raw"] = ((1.0 - w_fg) * out.loc[m, "pt_raw"]
-                                + w_fg * fgv[m])
+        w = pd.Series(w_fg, index=out.index)
+        if kind == "pitcher" and FG_THIN_WEIGHT > w_fg \
+                and "Career_PA" in out.columns:
+            # A pitcher with almost no major-league record has nothing of his
+            # own for the model to read: his volume is the role anchor times a
+            # few dozen batters faced. FanGraphs' number is the better
+            # evidence there, so it counts for more the thinner the record.
+            career = pd.to_numeric(out["Career_PA"], errors="coerce")
+            thin = ((FG_THIN_CAREER_HI - career)
+                    / (FG_THIN_CAREER_HI - FG_THIN_CAREER_LO)).clip(0.0, 1.0)
+            w = w + (FG_THIN_WEIGHT - w_fg) * thin.fillna(0.0)
+        out.loc[m, "pt_raw"] = ((1.0 - w[m]) * out.loc[m, "pt_raw"]
+                                + w[m] * fgv[m])
+        # ...and the same extra pull on the number that RANKS him on his staff,
+        # else a thin-record arm is ranked 7th on his own (empty) evidence and
+        # the depth decay takes 30% of the volume just lifted. Only the part
+        # above the base weight, so established pitchers rank as before.
+        if FG_THIN_RANKS and "pt_standing_raw" in out.columns:
+            extra = (w - w_fg).clip(lower=0.0)
+            ms = m & (extra > 0) & out["pt_standing_raw"].notna()
+            out.loc[ms, "pt_standing_raw"] = (
+                (1.0 - extra[ms]) * out.loc[ms, "pt_standing_raw"]
+                + extra[ms] * fgv[ms])
     out = apply_roster_depth(out, kind, team_col=team_col)
     return out
 
@@ -1426,6 +1447,14 @@ FULL_ROSTER_MIN = 13           # projected players below which a club MUST close
 # Hitters peak near 0.5 and then get WORSE as the blend imports FanGraphs'
 # own over-subscription; pitchers are held at the staff-shape guard.
 FG_VOLUME_WEIGHT = {"hitter": 0.5, "pitcher": 0.3}
+# Pitchers with a thin major-league record lean on FanGraphs harder: the weight
+# rises from FG_VOLUME_WEIGHT["pitcher"] at FG_THIN_CAREER_HI career batters
+# faced to FG_THIN_WEIGHT at FG_THIN_CAREER_LO and below. Equal to the base
+# weight = off.
+FG_THIN_WEIGHT = 0.8
+FG_THIN_RANKS = True
+FG_THIN_CAREER_LO = 500.0
+FG_THIN_CAREER_HI = 1500.0
 PROTECT_REGULARS = True        # False = the old proportional closure
 PROTECT_MIN_GAMES = 145.0      # weighted mean games over his recent seasons
 PROTECT_MIN_ANCHOR = 450.0     # an everyday-sized role
