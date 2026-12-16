@@ -1942,6 +1942,11 @@ RELIEF_APPS_FLOOR = 2.0
 RELIEF_APPS_PER_MISSING_START = 0.5   # cap = max(2, 0.5 x (32 - GS))
 STARTER_IP_FRACTION = 0.96
 STARTER_IPS_BOUNDS = (4.6, 6.3)
+# Roles whose innings do NOT pay for the starters' extra innings. Separate from
+# HIGH_LEVERAGE_ROLES (which governs the club closure's flex) so adding setup
+# arms here cannot move a closer: closers 61.7 IP, setup 55.0 -> 63.4 (FG 63.7)
+# with both held, the cost landing on middle relief.
+STARTER_TIE_HELD_ROLES = ("Closer", "Late Inning RP (Setup)")
 STARTER_THIN_IPS_FLOOR = 5.3     # innings per start floor, thin-record starters
 
 
@@ -1963,7 +1968,7 @@ def _tie_starter_innings(out: pd.DataFrame, vol_out: str, teams, on_a_club,
         return
     want = (STARTER_IP_FRACTION * gs * ips).clip(upper=PT_MAX_IP)
     new_sp = np.maximum(ip, want).where(starter, ip)
-    closer = (out["pt_role"].astype(str).isin(HIGH_LEVERAGE_ROLES)
+    closer = (out["pt_role"].astype(str).isin(STARTER_TIE_HELD_ROLES)
               if "pt_role" in out.columns
               else pd.Series(False, index=out.index))
     for tid, idx in out[on_a_club & ~at_floor].groupby(

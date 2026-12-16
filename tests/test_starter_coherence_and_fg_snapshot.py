@@ -64,3 +64,19 @@ def test_relief_apps_of_a_starter_are_capped_by_how_much_of_a_rotation_he_is():
                          M.RELIEF_APPS_PER_MISSING_START * (M.PT_MAX_GS - gs))
     assert cap(31.0) == M.RELIEF_APPS_FLOOR
     assert cap(23.0) < cap(14.0)
+
+
+def test_setup_arms_and_closers_do_not_pay_for_starter_innings():
+    df = pd.DataFrame({
+        "pt_role": ["Mid-Rotation Starter (SP2-3)", "Closer",
+                    "Late Inning RP (Setup)", "Middle Relief"],
+        "Proj_GS": [28.0, 0.0, 0.0, 0.0],
+        "Proj_IP": [98.0, 60.0, 58.0, 54.0],
+        "pt_ip_per_app_exp": [5.5, 1.0, 1.0, 1.0],
+    })
+    M._tie_starter_innings(df, "Proj_IP", pd.Series([1] * 4),
+                           pd.Series(True, index=df.index),
+                           pd.Series(False, index=df.index))
+    assert df.loc[1, "Proj_IP"] == 60.0 and df.loc[2, "Proj_IP"] == 58.0
+    assert df.loc[3, "Proj_IP"] < 54.0
+    assert abs(df["Proj_IP"].sum() - 270.0) < 1e-6
