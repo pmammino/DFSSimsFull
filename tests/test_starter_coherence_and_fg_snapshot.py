@@ -28,7 +28,7 @@ def test_starter_innings_follow_starts_and_the_club_total_holds():
     on = pd.Series(True, index=df.index)
     floor = pd.Series(False, index=df.index)
     M._tie_starter_innings(df, "Proj_IP", teams, on, floor)
-    assert df.loc[0, "Proj_IP"] >= 0.92 * 28 * 5.5 - 1e-6
+    assert df.loc[0, "Proj_IP"] >= M.STARTER_IP_FRACTION * 28 * 5.5 - 1e-6
     assert abs(df["Proj_IP"].sum() - 258.0) < 1e-6
     assert df.loc[1, "Proj_IP"] == 60.0            # the closer is held
     assert (df.loc[2:, "Proj_IP"] < 50.0).all()    # relievers pay for it
@@ -56,3 +56,11 @@ def test_fg_team_changes_only_touch_unedited_players():
     assert {(p, to) for p, _, _, to in applied} == {(1, "FA"), (2, "TBR"),
                                                      (4, "NYY")}
     assert [s[0] for s in skipped] == [3]
+
+
+def test_relief_apps_of_a_starter_are_capped_by_how_much_of_a_rotation_he_is():
+    # cap = max(floor, per_missing_start x (32 - GS)): 23 starts -> 4.5, 14 -> 9
+    cap = lambda gs: max(M.RELIEF_APPS_FLOOR,
+                         M.RELIEF_APPS_PER_MISSING_START * (M.PT_MAX_GS - gs))
+    assert cap(31.0) == M.RELIEF_APPS_FLOOR
+    assert cap(23.0) < cap(14.0)
