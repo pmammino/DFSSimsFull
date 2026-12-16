@@ -31,9 +31,11 @@ def test_an_oversubscribed_club_scales_the_bench_not_the_iron_man():
 
 
 def test_an_everyday_role_is_scaled_by_at_most_the_soft_floor():
-    raw = np.array([630.0] * 9 + [250.0] * 14)     # 9,000+ raw: wildly over
-    everyday = np.array([True] * 9 + [False] * 14)
-    out = M._close_hitters(raw, np.zeros(23, dtype=bool), BUDGET, M.PT_MAX_PA,
+    # Eight everyday bats keep SOFT_SCALE of 630 without reaching the group
+    # cap (PROTECT_MAX_SHARE of the budget), which would scale them further.
+    raw = np.array([630.0] * 8 + [250.0] * 16)     # 8,000+ raw: wildly over
+    everyday = np.array([True] * 8 + [False] * 16)
+    out = M._close_hitters(raw, np.zeros(24, dtype=bool), BUDGET, M.PT_MAX_PA,
                            everyday)
     assert abs(out.sum() - BUDGET) < 1e-6
     assert out[0] >= 630.0 * M.SOFT_SCALE - 1e-6   # never below the floor
