@@ -235,6 +235,7 @@ def test_the_team_file_holds_fanGraphs_teams_and_loads():
 def test_thin_record_pitchers_lean_harder_on_fangraphs_volume_than_established_ones():
     """The thin-history pull must exceed the base weight, reach it at the top
     of the ramp, and sit below 1 so the model's own read still counts."""
+    import playing_time_model as M
     base = M.FG_VOLUME_WEIGHT["pitcher"]
     assert base < M.FG_THIN_WEIGHT < 1.0
     assert M.FG_THIN_CAREER_LO < M.FG_THIN_CAREER_HI
