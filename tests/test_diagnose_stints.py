@@ -67,3 +67,25 @@ def test_the_backtest_pits_full_season_against_last_stint():
     assert (f["last"] - f["target"]).abs().mean() < \
         (f["full"] - f["target"]).abs().mean()
     assert "flagged break" in D.backtest_table(bt)
+
+
+def test_seasonal_drift_is_removed_from_a_pitcher_who_only_follows_the_league():
+    rng = np.random.default_rng(5)
+    rows = []
+    for pid in range(100, 140):          # everyone ramps +2 mph April -> August
+        for g in range(8):
+            day = pd.Timestamp("2025-04-01") + pd.Timedelta(days=17 * g)
+            ramp = 2.0 * g / 7
+            for _ in range(40):
+                rows.append({"Season": 2025, "pitcher": pid, "batter": 1,
+                             "game_date": day, "events": None,
+                             "pitch_type": "FF",
+                             "release_speed": rng.normal(93 + ramp, 1.0),
+                             "launch_speed": np.nan})
+    df = pd.DataFrame(rows)
+    adj, tab = D.add_drift(df)
+    early = adj[adj["game_date"] < "2025-05-01"]["fb_adj"].mean()
+    late = adj[adj["game_date"] > "2025-07-15"]["fb_adj"].mean()
+    assert abs(late - early) < 0.3                  # raw gap is ~1.8 mph
+    assert df[df["game_date"] > "2025-07-15"]["release_speed"].mean() \
+        - df[df["game_date"] < "2025-05-01"]["release_speed"].mean() > 1.4
