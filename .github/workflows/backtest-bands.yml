@@ -1,0 +1,138 @@
+# Backtest of the floor / ceiling bands.
+#
+# Rebuilds the PRIOR-year projection exactly as the pipeline would have made it
+# before that season (target year = the season to score, data through the
+# season before, NO role feeds, no hand edits, batted balls only through the
+# prior season), runs the season simulation for the floor / ceiling columns,
+# and scores them against that season's actual totals from statsapi.
+#
+# Manual only. Nothing here touches the committed projections: it overwrites
+# out/ on the runner, which is thrown away, and pushes only the report to a
+# review branch `diag/bands-<run id>`.
+#
+# What it can and cannot say: with no feeds the playing-time model runs on
+# players' records alone, so the VOLUME (PA / IP) part of the count-stat bands
+# is tested in its weaker, feed-less form. The rate stats (AVG, ERA, K9 ...)
+# are free of that and are the cleanest read on talent + luck width.
+name: backtest-bands
+
+on:
+  workflow_dispatch:
+    inputs:
+      year:
+        description: "season to score (projection is built from data through year-1)"
+        default: "2026"
+        type: string
+      n_sims:
+        description: "simulated seasons per player for the floor / ceiling columns"
+        default: "2000"
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: backtest-bands
+  cancel-in-progress: false
+
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    env:
+      YEAR: ${{ inputs.year }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install dependencies
+        run: |
+          pip install -r requirements.txt
+          pip install pytest
+
+      - name: Unit tests for the scorer
+        run: python -m pytest -q tests/test_backtest_bands.py
+
+      - name: Strip everything that would leak the future
+        run: |
+          # RotoWire feeds describe the CURRENT depth charts, not last
+          # winter's. Batted balls: keep only seasons before YEAR (the model
+          # trains on every file it is given).
+          rm -f feeds/*.xml feeds/*.json
+          mkdir -p bt_bip
+          for y in $(ls bip_inputs/bip_*.csv | sed 's/.*bip_\([0-9]*\).csv/\1/'); do
+            if [ "$y" -lt "$YEAR" ]; then cp "bip_inputs/bip_$y.csv" bt_bip/; fi
+          done
+          ls -la bt_bip feeds || true
+          # the per-year inputs for YEAR must not exist (they would be last
+          # season's hand edits, not this one's)
+          ls rosters | grep "$YEAR" || echo "no rosters/*$YEAR* files (good)"
+
+      - name: Rebuild the projection as of the prior season
+        run: |
+          set +e
+          python run_pipeline.py --target-year "$YEAR" --bip-dir bt_bip \
+            --output-dir out --skip-2026-scrape > pipeline.txt 2>&1
+          S=$?
+          set -e
+          tail -60 pipeline.txt
+          exit $S
+
+      - name: Season layer
+        run: |
+          set +e
+          python season_engine.py --target-year "$YEAR" > season.txt 2>&1
+          S=$?
+          set -e
+          tail -40 season.txt
+          exit $S
+
+      - name: Export with floor / ceiling
+        run: |
+          set +e
+          python scripts/export_projections.py --target-year "$YEAR" \
+            --run backtest --n-sims "${{ inputs.n_sims }}" --dest bt_out \
+            > export.txt 2>&1
+          S=$?
+          set -e
+          tail -40 export.txt
+          exit $S
+
+      - name: Score the bands against the actual season
+        run: |
+          python scripts/backtest_bands.py --year "$YEAR" --proj-dir bt_out \
+            --out bt_report
+          cat bt_report/summary.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload report and logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bands-${{ github.run_id }}
+          retention-days: 30
+          path: |
+            bt_report
+            bt_out/projections_hitters_*.csv
+            bt_out/projections_pitchers_*.csv
+            pipeline.txt
+            season.txt
+            export.txt
+
+      - name: Push the report to a review branch
+        if: always()
+        run: |
+          BRANCH="diag/bands-${{ github.run_id }}"
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "$BRANCH"
+          mkdir -p diag_bands
+          cp -r bt_report/. diag_bands/ 2>/dev/null || true
+          cp pipeline.txt season.txt export.txt diag_bands/ 2>/dev/null || true
+          cp bt_out/projections_hitters_*.csv bt_out/projections_pitchers_*.csv diag_bands/ 2>/dev/null || true
+          git add -f diag_bands
+          git commit -m "Floor/ceiling backtest for ${YEAR} (run ${{ github.run_id }})" || exit 0
+          git push origin "$BRANCH"
