@@ -1,0 +1,71 @@
+# Diagnostic: do players change inside a season (injury returns), and would
+# splitting seasons at the gap improve next-season prediction?
+#
+# Manual only. Scrapes dated Statcast (slow: day-by-day savant chunks, ~30-60
+# min for three seasons; the parquet cache makes a re-run cheap), then runs
+# scripts/diagnose_stints.py and pushes the CSVs + summary.md to a review branch
+# `diag/stints-<run id>`. It changes no projection.
+name: diagnose-stints
+
+on:
+  workflow_dispatch:
+    inputs:
+      years:
+        description: "seasons to scrape, space separated"
+        default: "2024 2025 2026"
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: diagnose-stints
+  cancel-in-progress: false
+
+jobs:
+  diagnose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install the few dependencies the diagnostic needs
+        run: pip install pandas numpy pyarrow pybaseball pytest
+
+      - name: Restore the dated-Statcast cache
+        uses: actions/cache@v4
+        with:
+          path: cache/stints_*.parquet
+          key: stints-${{ inputs.years }}-${{ github.run_id }}
+          restore-keys: stints-${{ inputs.years }}-
+
+      - name: Unit tests
+        run: python -m pytest -q tests/test_diagnose_stints.py
+
+      - name: Run the diagnostic
+        run: |
+          python scripts/diagnose_stints.py --years ${{ inputs.years }} --out diag_stints
+          cat diag_stints/summary.md >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: diag_stints
+          path: diag_stints
+
+      - name: Push the results to a review branch
+        if: always()
+        run: |
+          BRANCH="diag/stints-${{ github.run_id }}"
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "$BRANCH"
+          git add -f diag_stints
+          if git diff --cached --quiet; then echo "nothing to push"; exit 0; fi
+          git commit -m "Stint diagnostic (run ${{ github.run_id }})"
+          for i in 1 2 3 4; do git push -u origin "$BRANCH" && break || sleep $((i*5)); done
+          echo "Pushed $BRANCH" >> "$GITHUB_STEP_SUMMARY"
